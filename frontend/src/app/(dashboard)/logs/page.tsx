@@ -5,12 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollText, Clock, User, Activity } from 'lucide-react';
 
 const logs = [
-  { id: 1, action: 'User Login', user: 'admin@growqr.com', timestamp: '2025-12-11 11:02:44', type: 'info' },
-  { id: 2, action: 'New User Created', user: 'admin@growqr.com', timestamp: '2025-12-11 10:45:12', type: 'success' },
-  { id: 3, action: 'Category Updated', user: 'admin@growqr.com', timestamp: '2025-12-11 10:30:00', type: 'info' },
-  { id: 4, action: 'Use Case Deleted', user: 'admin@growqr.com', timestamp: '2025-12-11 10:15:33', type: 'warning' },
-  { id: 5, action: 'Settings Changed', user: 'admin@growqr.com', timestamp: '2025-12-11 09:50:21', type: 'info' },
-  { id: 6, action: 'Bulk Upload Completed', user: 'admin@growqr.com', timestamp: '2025-12-11 09:30:00', type: 'success' },
+  { id: 1, action: 'User Login', user: 'System', timestamp: '2025-12-11 11:02:44', type: 'info' },
+  { id: 2, action: 'New User Created', user: 'System', timestamp: '2025-12-11 10:45:12', type: 'success' },
+  { id: 3, action: 'Category Updated', user: 'System', timestamp: '2025-12-11 10:30:00', type: 'info' },
+  { id: 4, action: 'Use Case Deleted', user: 'System', timestamp: '2025-12-11 10:15:33', type: 'warning' },
+  { id: 5, action: 'Settings Changed', user: 'System', timestamp: '2025-12-11 09:50:21', type: 'info' },
+  { id: 6, action: 'Bulk Upload Completed', user: 'System', timestamp: '2025-12-11 09:30:00', type: 'success' },
 ];
 
 const typeColors: Record<string, string> = {

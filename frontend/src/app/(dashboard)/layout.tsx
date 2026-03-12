@@ -73,13 +73,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     {/* User dropdown */}
                     <div className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity">
                         <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-semibold text-sm">
-                            {user && 'first_name' in user && user.first_name ? user.first_name.charAt(0).toUpperCase() : user && 'username' in user && user.username ? user.username.charAt(0).toUpperCase() : 'A'}
+                            {user && 'first_name' in user && user.first_name ? user.first_name.charAt(0).toUpperCase() : user && 'username' in user && user.username ? user.username.charAt(0).toUpperCase() : ''}
                         </div>
                         <div className="hidden sm:block">
                             <p className="text-sm font-medium text-foreground">
-                                {user && 'first_name' in user && user.first_name ? user.first_name : user && 'username' in user && user.username ? user.username : 'Admin'}
+                                {user && 'first_name' in user && user.first_name ? user.first_name : user && 'username' in user && user.username ? user.username : 'User'}
                             </p>
-                            <p className="text-xs text-muted-foreground">{user && 'email' in user ? user.email : 'admin@growqr.com'}</p>
+                            <p className="text-xs text-muted-foreground">{user && 'email' in user ? user.email : ''}</p>
                         </div>
                         <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>

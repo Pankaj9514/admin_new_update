@@ -209,11 +209,14 @@ export async function userLogin(email: string, password: string): Promise<{ toke
 }
 
 export async function verifyEmail(token: string): Promise<{ success: boolean; token: string; user: AuthUser }> {
-  return { success: true, token, user: { id: 1, email: 'test@example.com', first_name: 'Test' } as AuthUser };
+  return apiFetch<any>(`/auth/verify-email?token=${token}`);
 }
 
 export async function resendVerification(email: string): Promise<{ success: boolean; verification_token: string; first_name: string }> {
-  return { success: true, verification_token: 'mock', first_name: 'Test' };
+  return apiFetch<any>('/auth/resend-verification', {
+    method: 'POST',
+    body: JSON.stringify({ email })
+  });
 }
 
 export async function sendVerificationEmail(email: string, firstName: string, verificationToken: string, appUrl: string): Promise<void> {
@@ -229,7 +232,8 @@ export async function sendPasswordResetEmail(email: string, firstName: string, r
 }
 
 export async function generateMagicToken(userId: number): Promise<string> {
-  return 'mock-token';
+  const result = await apiFetch<any>(`/auth/generate-token/${userId}`, { method: 'POST' });
+  return result.token;
 }
 
 export async function generateMagicLink(email: string): Promise<{ success: boolean; token: string }> {

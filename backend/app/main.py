@@ -35,27 +35,6 @@ async def startup():
     except Exception as e:
         print(f"!!! Failed to initialize Redis cache: {str(e)}")
 
-# Registration helper
-def seed_initial_data():
-    db = SessionLocal()
-    try:
-        admin = db.query(models.User).filter(models.User.email == "admin@growqr.ai").first()
-        if not admin:
-            admin_user = models.User(
-                first_name="Admin",
-                email="admin@growqr.ai",
-                password_hash=hash_password("Admin@123"),
-                user_type="admin",
-                status="active"
-            )
-            db.add(admin_user)
-            db.commit()
-            print(">>> Seeded initial admin user: admin@growqr.ai / Admin@123")
-    finally:
-        db.close()
-
-seed_initial_data()
-
 # Include Routers
 app.include_router(auth.router)
 app.include_router(dashboard.router)

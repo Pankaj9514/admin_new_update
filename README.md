@@ -33,6 +33,13 @@ npm install
 npm run dev
 ```
 
+### Running with Docker
+If you have Docker installed, you can start the entire stack with a single command:
+```bash
+docker-compose up --build
+```
+This will start the Frontend (3000), Backend (8000), and Redis (6379) automatically.
+
 ## Deployment
 This project is structured for easy deployment to platforms like Vercel (Frontend) and Render/Heroku/Railway (Backend).
 

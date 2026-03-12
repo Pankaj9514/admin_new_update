@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+build
+.git
+.env
+*.log
+venv
+__pycache__
+.pytest_cache
+.dockerignore
+Dockerfile
+docker-compose.yml

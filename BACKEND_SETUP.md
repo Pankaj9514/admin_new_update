@@ -879,7 +879,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
 
 -- Insert default admin user (password: admin123)
 INSERT INTO admin_users (username, email, password_hash, role)
-VALUES ('admin', 'admin@growqr.com', '240be518fabd2724ddb6f04eeb9d5b0c5a9c0c76e91f5f0a12d0e9c8b7a6f5e4', 'admin')
+VALUES ('admin', 'admin@growqr.ai', '240be518fabd2724ddb6f04eeb9d5b0c5a9c0c76e91f5f0a12d0e9c8b7a6f5e4', 'admin')
 ON CONFLICT (username) DO NOTHING;
 
 -- Create indexes for better performance
@@ -920,7 +920,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 - **API Docs**: http://localhost:8000/docs
 - **Login**: POST http://localhost:8000/api/auth/login
-  - Body: `{"email": "admin@growqr.com", "password": "admin123"}`
+  - Body: `{"email": "admin@growqr.ai", "password": "admin123"}`
 
 ### 5. Environment Variables (Optional)
 

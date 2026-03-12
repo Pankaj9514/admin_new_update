@@ -1,5 +1,8 @@
 "use client";
 
+
+
+
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -33,8 +36,7 @@ import {
   Plus,
   Loader2,
 } from 'lucide-react';
-import { User as MockUser, UserType } from '@/lib/mockData';
-import { fetchUsers, createUser, updateUser, deleteUser, User } from '@/lib/database';
+import { fetchUsers, createUser, updateUser, deleteUser, User, UserType } from '@/lib/database';
 import UploadModal from '@/components/admin/UploadModal';
 import UserDetailModal from '@/components/admin/UserDetailModal';
 import EditUserModal from '@/components/admin/EditUserModal';
@@ -48,13 +50,13 @@ export default function UsersPage() {
   const [page, setPage] = useState(1);
   const pageSize = 10;
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [detailUser, setDetailUser] = useState<MockUser | null>(null);
-  const [editUser, setEditUser] = useState<MockUser | null>(null);
+  const [detailUser, setDetailUser] = useState<User | null>(null);
+  const [editUser, setEditUser] = useState<User | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState<MockUser | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<User | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [users, setUsers] = useState<MockUser[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
   const { toast } = useToast();
   const { user: authUser } = useAuth();
@@ -66,25 +68,7 @@ export default function UsersPage() {
     setLoading(true);
     try {
       const data = await fetchUsers({ page, page_size: pageSize, search });
-      // Map database users to MockUser format
-      const mappedUsers: MockUser[] = data.items.map(u => ({
-        id: u.id,
-        first_name: u.first_name,
-        last_name: u.last_name || '',
-        email: u.email,
-        phone: u.phone || '',
-        gender: u.gender || '',
-        date_of_birth: u.date_of_birth || '',
-        address: u.address || '',
-        city: u.city || '',
-        state: u.state || '',
-        country: u.country || '',
-        zip_code: u.zip_code || '',
-        user_type: (u.user_type as UserType) || 'candidate',
-        status: (u.status || 'active') as 'active' | 'inactive' | 'pending',
-        created_at: u.created_at,
-      }));
-      setUsers(mappedUsers);
+      setUsers(data.items);
       setTotal(data.total);
     } catch (error) {
       console.error('Error loading users:', error);
@@ -105,12 +89,12 @@ export default function UsersPage() {
     setEditOpen(true);
   };
 
-  const handleEditUser = (user: MockUser) => {
+  const handleEditUser = (user: User) => {
     setEditUser(user);
     setEditOpen(true);
   };
 
-  const handleSaveUser = async (userData: MockUser) => {
+  const handleSaveUser = async (userData: User) => {
     setSaving(true);
     try {
       if (editUser) {
@@ -233,13 +217,13 @@ export default function UsersPage() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">{user.email}</TableCell>
                       <TableCell className="text-center">
-                        <Badge variant="outline" className={userTypeColors[user.user_type] || userTypeColors.candidate}>
-                          {user.user_type ? user.user_type.charAt(0).toUpperCase() + user.user_type.slice(1) : 'Candidate'}
+                        <Badge variant="outline" className={userTypeColors[(user.user_type || "candidate") as keyof typeof userTypeColors] || userTypeColors.candidate}>
+                          {user.user_type || "candidate" ? user.user_type || "candidate".charAt(0).toUpperCase() + user.user_type || "candidate".slice(1) : 'Candidate'}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-center">
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[user.status]}`}>
-                          {user.status.charAt(0).toUpperCase() + user.status.slice(1)}
+                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusColors[user.status || "active"]}`}>
+                          {user.status || "active".charAt(0).toUpperCase() + user.status || "active".slice(1)}
                         </span>
                       </TableCell>
                       <TableCell>

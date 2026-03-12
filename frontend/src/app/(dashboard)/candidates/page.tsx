@@ -1,5 +1,8 @@
 "use client";
 
+
+
+
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -72,13 +75,12 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import * as XLSX from 'xlsx';
-import { fetchCandidates, updateUser, deleteUser, bulkUpdateCandidates, bulkDeleteCandidates, generateMagicToken, sendMagicLinkEmail, User } from '@/lib/database';
+import { fetchCandidates, updateUser, deleteUser, bulkUpdateCandidates, bulkDeleteCandidates, regenerateCandidateQR, resetCandidateLogin, generateMagicToken, sendMagicLinkEmail, User, UserType } from '@/lib/database';
 import UserDetailModal from '@/components/admin/UserDetailModal';
 import EditUserModal from '@/components/admin/EditUserModal';
 import BulkResumeUpload from '@/components/admin/BulkResumeUpload';
 import { useToast } from '@/hooks/use-toast';
 import { Badge } from '@/components/ui/badge';
-import { User as MockUser, UserType } from '@/lib/mockData';
 
 type StatusFilter = 'all' | 'active' | 'inactive' | 'pending';
 type DateFilter = 'all' | 'today' | 'week' | 'month' | 'year';
@@ -91,21 +93,21 @@ export default function CandidateManagementPage() {
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
-  const [candidates, setCandidates] = useState<MockUser[]>([]);
+  const [candidates, setCandidates] = useState<User[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [detailUser, setDetailUser] = useState<MockUser | null>(null);
-  const [editUser, setEditUser] = useState<MockUser | null>(null);
+  const [detailUser, setDetailUser] = useState<User | null>(null);
+  const [editUser, setEditUser] = useState<User | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState<MockUser | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<User | null>(null);
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
   const [bulkStatusUpdate, setBulkStatusUpdate] = useState<string | null>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [qrCandidate, setQrCandidate] = useState<MockUser | null>(null);
+  const [qrCandidate, setQrCandidate] = useState<User | null>(null);
   const [regenerating, setRegenerating] = useState(false);
 
   const { toast } = useToast();
@@ -113,11 +115,11 @@ export default function CandidateManagementPage() {
   // Build login link using current origin so it works on any domain (Vercel, etc.)
   const getLoginLink = (token: string) => `${window.location.origin}/magic-login?token=${token}`;
 
-  const getMagicToken = (candidate: MockUser): string | null => {
+  const getMagicToken = (candidate: User): string | null => {
     return (candidate.metadata as Record<string, unknown>)?.magic_token as string || null;
   };
 
-  const handleCopyLoginLink = (candidate: MockUser) => {
+  const handleCopyLoginLink = (candidate: User) => {
     const token = getMagicToken(candidate);
     if (!token) {
       toast({ title: 'No Login Link', description: 'This candidate has no magic login token. Regenerate one.', variant: 'destructive' });
@@ -127,7 +129,7 @@ export default function CandidateManagementPage() {
     toast({ title: 'Copied!', description: 'Login link copied to clipboard.' });
   };
 
-  const handleRegenerateMagicLink = async (candidate: MockUser) => {
+  const handleRegenerateMagicLink = async (candidate: User) => {
     setRegenerating(true);
     try {
       const newToken = await generateMagicToken(candidate.id);
@@ -147,7 +149,7 @@ export default function CandidateManagementPage() {
     }
   };
 
-  const handleDownloadQR = (candidate: MockUser) => {
+  const handleDownloadQR = (candidate: User) => {
     const token = getMagicToken(candidate);
     if (!token) return;
     const svg = document.getElementById(`qr-dialog-${candidate.id}`);
@@ -192,7 +194,7 @@ export default function CandidateManagementPage() {
       'State': candidate.state || '',
       'Country': candidate.country || '',
       'Zip Code': candidate.zip_code || '',
-      'Status': candidate.status || '',
+      'Status': candidate.status || "active" || '',
       'Created At': new Date(candidate.created_at).toLocaleDateString(),
     }));
   };
@@ -287,7 +289,7 @@ export default function CandidateManagementPage() {
         'State': candidate.state || '',
         'Country': candidate.country || '',
         'Zip Code': candidate.zip_code || '',
-        'Status': candidate.status || '',
+        'Status': candidate.status || "active" || '',
         'Created At': new Date(candidate.created_at).toLocaleDateString(),
       }));
 
@@ -338,7 +340,7 @@ export default function CandidateManagementPage() {
         'State': candidate.state || '',
         'Country': candidate.country || '',
         'Zip Code': candidate.zip_code || '',
-        'Status': candidate.status || '',
+        'Status': candidate.status || "active" || '',
         'Created At': new Date(candidate.created_at).toLocaleDateString(),
       }));
 
@@ -372,7 +374,7 @@ export default function CandidateManagementPage() {
         date_filter: dateFilter !== 'all' ? dateFilter : undefined,
       });
 
-      const mappedCandidates: MockUser[] = data.items.map(u => ({
+      const mappedUsers: User[] = (data.items || []).map(u => ({
         id: u.id,
         first_name: u.first_name,
         last_name: u.last_name || '',
@@ -391,7 +393,7 @@ export default function CandidateManagementPage() {
         created_at: u.created_at,
       }));
 
-      setCandidates(mappedCandidates);
+      setCandidates(mappedUsers);
       setTotal(data.total);
       setSelectedIds(new Set());
     } catch (error) {
@@ -431,12 +433,12 @@ export default function CandidateManagementPage() {
   const isPartialSelected = selectedIds.size > 0 && selectedIds.size < candidates.length;
 
   // Individual actions
-  const handleEditUser = (user: MockUser) => {
+  const handleEditUser = (user: User) => {
     setEditUser(user);
     setEditOpen(true);
   };
 
-  const handleSaveUser = async (userData: MockUser) => {
+  const handleSaveUser = async (userData: User) => {
     setSaving(true);
     try {
       await updateUser(userData.id, userData);
@@ -465,7 +467,7 @@ export default function CandidateManagementPage() {
     }
   };
 
-  const handleQuickStatusUpdate = async (user: MockUser, newStatus: string) => {
+  const handleQuickStatusUpdate = async (user: User, newStatus: string) => {
     setSaving(true);
     try {
       await updateUser(user.id, { ...user, status: newStatus });
@@ -855,11 +857,11 @@ export default function CandidateManagementPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className={`gap-1.5 ${statusColors[candidate.status]} hover:opacity-80`}
+                              className={`gap-1.5 ${statusColors[(candidate.status || "active") as keyof typeof statusColors]} hover:opacity-80`}
                               disabled={saving}
                             >
-                              {statusIcons[candidate.status]}
-                              {candidate.status.charAt(0).toUpperCase() + candidate.status.slice(1)}
+                              {statusIcons[candidate.status || "active"]}
+                              {candidate.status || "active".charAt(0).toUpperCase() + candidate.status || "active".slice(1)}
                               <ChevronDown className="w-3 h-3" />
                             </Button>
                           </DropdownMenuTrigger>

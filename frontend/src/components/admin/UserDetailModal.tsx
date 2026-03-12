@@ -1,10 +1,12 @@
 "use client";
 
+
+
 import React from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { User } from '@/lib/mockData';
+import { User } from '@/lib/database';
 import { Mail, Phone, MapPin, Calendar, X } from 'lucide-react';
 
 interface UserDetailModalProps {
@@ -32,14 +34,14 @@ export default function UserDetailModal({ user, open, onClose }: UserDetailModal
         <div className="pt-4">
           <div className="flex items-center gap-4 mb-6">
             <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xl font-semibold">
-              {user.first_name[0]}{user.last_name[0]}
+              {(user.first_name || "U")[0]}{(user.last_name || "")[0]}
             </div>
             <div>
               <h3 className="text-lg font-semibold text-foreground">
                 {user.first_name} {user.last_name}
               </h3>
-              <Badge variant="outline" className={statusColors[user.status]}>
-                {user.status}
+              <Badge variant="outline" className={statusColors[(user.status || "active") as keyof typeof statusColors]}>
+                {(user.status || "active")}
               </Badge>
             </div>
           </div>
@@ -65,7 +67,7 @@ export default function UserDetailModal({ user, open, onClose }: UserDetailModal
             <div className="flex items-center gap-3 text-sm">
               <Calendar className="w-4 h-4 text-muted-foreground" />
               <span className="text-foreground">
-                Born: {new Date(user.date_of_birth).toLocaleDateString()}
+                Born: {new Date((user.date_of_birth || "")).toLocaleDateString()}
               </span>
             </div>
           </div>

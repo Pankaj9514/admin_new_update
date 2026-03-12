@@ -1,3 +1,5 @@
+import { User, Category, UseCase, DashboardStats } from "./types";
+
 // API helper with JWT authentication
 // Configure this to point to your FastAPI backend
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
@@ -103,114 +105,7 @@ export const apiEndpoints = {
   useCaseById: (id: number) => `/use-cases/${id}`,
 };
 
-// User CRUD operations
-import { User } from './mockData';
-
 export interface UsersResponse {
   total: number;
   items: User[];
-}
-
-// Dashboard stats
-export interface DashboardStats {
-  totalUsers: number;
-  activeUsers: number;
-  pendingUsers: number;
-  inactiveUsers: number;
-  newUsersThisMonth: number;
-  newUsersLastMonth: number;
-  userGrowthPercent: number;
-  usersByDay: { name: string; value: number }[];
-  usersByStatus: { name: string; value: number; color: string }[];
-}
-
-export async function fetchDashboardStats(): Promise<DashboardStats> {
-  return apiFetch<DashboardStats>(apiEndpoints.dashboard);
-}
-
-export async function fetchUsers(params: { page: number; page_size: number; search?: string }): Promise<UsersResponse> {
-  const queryParams = new URLSearchParams({
-    page: params.page.toString(),
-    page_size: params.page_size.toString(),
-    ...(params.search && { search: params.search }),
-  });
-  return apiFetch<UsersResponse>(`${apiEndpoints.users}?${queryParams}`);
-}
-
-export async function createUser(userData: Omit<User, 'id' | 'created_at'>): Promise<User> {
-  return apiFetch<User>(apiEndpoints.users, {
-    method: 'POST',
-    body: JSON.stringify(userData),
-  });
-}
-
-export async function updateUser(id: number, userData: Partial<User>): Promise<User> {
-  return apiFetch<User>(apiEndpoints.userById(id), {
-    method: 'PUT',
-    body: JSON.stringify(userData),
-  });
-}
-
-export async function deleteUser(id: number): Promise<void> {
-  return apiFetch<void>(apiEndpoints.userById(id), {
-    method: 'DELETE',
-  });
-}
-
-export async function uploadUsersFile(file: File, onProgress?: (percent: number) => void): Promise<{ imported: number }> {
-  return apiUpload<{ imported: number }>(apiEndpoints.uploadUsers, file, onProgress);
-}
-
-// Category CRUD operations
-import { Category, UseCase } from './mockData';
-
-export async function fetchCategories(search?: string): Promise<Category[]> {
-  const queryParams = search ? `?search=${encodeURIComponent(search)}` : '';
-  return apiFetch<Category[]>(`${apiEndpoints.categories}${queryParams}`);
-}
-
-export async function createCategory(data: Omit<Category, 'id' | 'created_at'>): Promise<Category> {
-  return apiFetch<Category>(apiEndpoints.categories, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function updateCategory(id: number, data: Partial<Category>): Promise<Category> {
-  return apiFetch<Category>(apiEndpoints.categoryById(id), {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function deleteCategory(id: number): Promise<void> {
-  return apiFetch<void>(apiEndpoints.categoryById(id), {
-    method: 'DELETE',
-  });
-}
-
-// UseCase CRUD operations
-export async function fetchUseCases(search?: string): Promise<UseCase[]> {
-  const queryParams = search ? `?search=${encodeURIComponent(search)}` : '';
-  return apiFetch<UseCase[]>(`${apiEndpoints.useCases}${queryParams}`);
-}
-
-export async function createUseCase(data: Omit<UseCase, 'id' | 'created_at'>): Promise<UseCase> {
-  return apiFetch<UseCase>(apiEndpoints.useCases, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function updateUseCase(id: number, data: Partial<UseCase>): Promise<UseCase> {
-  return apiFetch<UseCase>(apiEndpoints.useCaseById(id), {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  });
-}
-
-export async function deleteUseCase(id: number): Promise<void> {
-  return apiFetch<void>(apiEndpoints.useCaseById(id), {
-    method: 'DELETE',
-  });
 }

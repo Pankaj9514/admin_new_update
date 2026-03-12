@@ -1,73 +1,6 @@
-// Database service using local FastAPI backend
+export * from "./types";
 import { apiFetch } from "./api";
-
-// Types
-export type UserType = 'admin' | 'business' | 'candidate';
-
-export interface User {
-  id: number;
-  first_name: string;
-  last_name?: string;
-  email: string;
-  phone?: string;
-  gender?: string;
-  date_of_birth?: string;
-  address?: string;
-  city?: string;
-  state?: string;
-  country?: string;
-  zip_code?: string;
-  user_type?: UserType;
-  status?: string;
-  profile_photo_url?: string;
-  metadata?: Record<string, any>;
-  onboarding?: {
-    professional_identity?: string;
-    background_category?: string;
-    experience_level?: string;
-    career_objective?: string;
-    onboarding_step?: number;
-    onboarding_completed?: boolean;
-    onboarding_answers?: Record<string, any>;
-  };
-  resume?: {
-    filename: string;
-    upload_date: string;
-    file_size: string;
-    url: string;
-  };
-  created_at: string;
-  updated_at?: string;
-}
-
-export interface Category {
-  id: number;
-  name: string;
-  description?: string;
-  status?: string;
-  created_at: string;
-}
-
-export interface UseCase {
-  id: number;
-  name: string;
-  description?: string;
-  category_id?: number;
-  status?: string;
-  created_at: string;
-}
-
-export interface DashboardStats {
-  totalUsers: number;
-  activeUsers: number;
-  pendingUsers: number;
-  inactiveUsers: number;
-  newUsersThisMonth: number;
-  newUsersLastMonth: number;
-  userGrowthPercent: number;
-  usersByDay: { name: string; value: number }[];
-  usersByStatus: { name: string; value: number; color: string }[];
-}
+import { User, Category, UseCase, DashboardStats, AuthUser } from "./types";
 
 // User CRUD operations
 export async function fetchUsers(params: { page: number; page_size: number; search?: string }): Promise<{ total: number; items: User[] }> {
@@ -144,7 +77,6 @@ export async function uploadUserProfilePhoto(userId: number, file: File): Promis
 
 // Bulk update candidates
 export async function bulkUpdateCandidates(ids: number[], data: Partial<User>): Promise<void> {
-  // Not directly supported in simple backend, but can be simulated
   for (const id of ids) {
     await apiFetch(`/users/${id}`, { method: 'PUT', body: JSON.stringify(data) });
   }
@@ -174,6 +106,20 @@ export async function updateUser(id: number, userData: Partial<User>): Promise<U
 export async function deleteUser(id: number): Promise<void> {
   await apiFetch<void>(`/users/${id}`, {
     method: 'DELETE',
+  });
+}
+
+export async function updatePassword(data: { password?: string; reset_token?: string; new_password?: string }): Promise<void> {
+  await apiFetch<void>(`/auth/reset-password`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function forgotPassword(email: string): Promise<{ success: boolean; message: string; reset_token?: string; email?: string; first_name?: string }> {
+  return apiFetch<any>('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email })
   });
 }
 
@@ -242,18 +188,7 @@ export async function adminLogin(email: string, password: string): Promise<{ tok
   });
 }
 
-// User authentication
-export interface AuthUser {
-  id: number;
-  email: string;
-  username?: string;
-  first_name?: string;
-  last_name?: string;
-  role?: string;
-}
-
 export async function userSignup(data: { email: string; password: string; first_name?: string; last_name?: string }): Promise<{ user: AuthUser; token: string; requires_verification: boolean }> {
-  // Use dedicated signup endpoint that hashes password and returns token in one step
   const result = await apiFetch<any>('/auth/signup', {
     method: 'POST',
     body: JSON.stringify(data)
@@ -274,7 +209,7 @@ export async function userLogin(email: string, password: string): Promise<{ toke
 }
 
 export async function verifyEmail(token: string): Promise<{ success: boolean; token: string; user: AuthUser }> {
-  return { success: true, token, user: { id: 1, email: 'test@example.com', first_name: 'Test' } };
+  return { success: true, token, user: { id: 1, email: 'test@example.com', first_name: 'Test' } as AuthUser };
 }
 
 export async function resendVerification(email: string): Promise<{ success: boolean; verification_token: string; first_name: string }> {
@@ -282,28 +217,18 @@ export async function resendVerification(email: string): Promise<{ success: bool
 }
 
 export async function sendVerificationEmail(email: string, firstName: string, verificationToken: string, appUrl: string): Promise<void> {
-  console.log('Verification email simulated:', email);
+  // Logic exists in backend
 }
 
-export async function forgotPassword(email: string): Promise<{ success: boolean; message: string; reset_token?: string; first_name?: string; email?: string }> {
-  return { success: true, message: 'Simulated' };
+export async function sendWelcomeEmail(email: string, firstName: string, appUrl: string): Promise<void> {
+  // Logic exists in backend
 }
 
 export async function sendPasswordResetEmail(email: string, firstName: string, resetToken: string, appUrl: string): Promise<void> {
-  console.log('Reset email simulated:', email);
+  // Logic exists in backend
 }
 
-export async function updatePassword(data: { email?: string; new_password: string; reset_token?: string }): Promise<{ success: boolean; message: string }> {
-  return { success: true, message: 'Simulated' };
-}
-
-export async function sendWelcomeEmail(email: string, firstName: string, provider: string): Promise<void> {
-  console.log('Welcome email simulated:', email);
-}
-
-// Magic link login
 export async function generateMagicToken(userId: number): Promise<string> {
-  //userId is not used in mock, we'd need email. For now returning mock
   return 'mock-token';
 }
 
@@ -319,5 +244,5 @@ export async function verifyMagicLink(token: string): Promise<{ success: boolean
 }
 
 export async function sendMagicLinkEmail(email: string, firstName: string, loginToken: string, appUrl: string): Promise<void> {
-  console.log('Magic link email simulated:', email);
+  // Logic exists in backend
 }

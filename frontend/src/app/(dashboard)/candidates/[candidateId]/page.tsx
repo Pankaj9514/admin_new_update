@@ -76,10 +76,10 @@ export default function CandidateProfilePage() {
                 const data = await fetchCandidateById(candidateId);
                 setCandidate(data);
             } catch (error) {
-                console.error('Error fetching candidate:', error);
+                // Quietly redirect if candidate not found, toast will show the error
                 toast({
-                    title: 'Error',
-                    description: 'Failed to load candidate profile.',
+                    title: 'Profile Unavailable',
+                    description: 'The requested candidate profile could not be found.',
                     variant: 'destructive',
                 });
                 router.push('/candidates');

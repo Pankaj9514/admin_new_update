@@ -46,22 +46,9 @@ const defaultStats: DashboardStats = {
   ],
 };
 
-const trafficData = [
-  { name: 'Organic Search', value: 41.5, color: '#cbd5e1' },
-  { name: 'Direct Traffic', value: 27, color: '#94a3b8' },
-  { name: 'Referral Traffic', value: 18, color: '#64748b' },
-  { name: 'Social Media', value: 10.3, color: '#6366f1' },
-  { name: 'Email Traffic', value: 3.2, color: '#4f46e5' },
-];
+const trafficData: any[] = [];
 
-const revenueData = [
-  { name: 'Jan', value: 350000 },
-  { name: 'Feb', value: 420000 },
-  { name: 'Mar', value: 380000 },
-  { name: 'Apr', value: 510000 },
-  { name: 'May', value: 470000 },
-  { name: 'Jun', value: 550000 },
-];
+const revenueData: any[] = [];
 
 const orderTimeData = [
   { time: '9am', value: 20 },
@@ -173,10 +160,10 @@ export default function DashboardPage() {
               <div className="h-16">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={stats.usersByDay}>
-                    <Line 
-                      type="monotone" 
-                      dataKey="value" 
-                      stroke="hsl(var(--success))" 
+                    <Line
+                      type="monotone"
+                      dataKey="value"
+                      stroke="hsl(var(--success))"
                       strokeWidth={2}
                       dot={false}
                     />
@@ -198,35 +185,8 @@ export default function DashboardPage() {
               </Button>
             </CardHeader>
             <CardContent>
-              <div className="flex gap-1 h-20 items-end mb-4">
-                {trafficData.map((item, i) => (
-                  <div
-                    key={i}
-                    className="flex-1 rounded-t"
-                    style={{
-                      height: `${item.value * 2}%`,
-                      backgroundColor: item.color,
-                    }}
-                  />
-                ))}
-              </div>
-              <div className="space-y-2">
-                {trafficData.map((item, i) => (
-                  <div key={i} className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: item.color }} />
-                      <span className="text-muted-foreground">{item.name}</span>
-                    </div>
-                    <span className="font-medium">{item.value}%</span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
-                <span className="text-xs text-muted-foreground">Annual report</span>
-                <Button variant="outline" size="sm" className="h-7 text-xs">
-                  <Download className="w-3 h-3 mr-1" />
-                  Download
-                </Button>
+              <div className="space-y-2 py-4 text-center">
+                <p className="text-sm text-muted-foreground italic">No traffic sources recorded yet</p>
               </div>
             </CardContent>
           </Card>
@@ -415,17 +375,11 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               <div className="flex items-baseline gap-2 mb-4">
-                <span className="text-3xl font-bold">$2,56,054.50</span>
-                <span className="text-sm text-success">+20% vs last month</span>
+                <span className="text-3xl font-bold">$0.00</span>
+                <span className="text-sm text-muted-foreground italic">No revenue data available</span>
               </div>
-              <div className="h-48">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={revenueData}>
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12 }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12 }} tickFormatter={(v) => `${v / 1000}K`} />
-                    <Bar dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+              <div className="h-48 flex items-center justify-center text-muted-foreground text-sm border border-dashed rounded-lg">
+                Revenue metrics will appear here
               </div>
             </CardContent>
           </Card>
@@ -448,23 +402,23 @@ export default function DashboardPage() {
                 <div className="h-48">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={stats.usersByDay}>
-                      <XAxis 
-                        dataKey="name" 
-                        axisLine={false} 
-                        tickLine={false} 
-                        tick={{ fontSize: 10 }} 
+                      <XAxis
+                        dataKey="name"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 10 }}
                         interval="preserveStartEnd"
                       />
-                      <YAxis 
-                        axisLine={false} 
-                        tickLine={false} 
-                        tick={{ fontSize: 12 }} 
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 12 }}
                         allowDecimals={false}
                       />
-                      <Line 
-                        type="monotone" 
-                        dataKey="value" 
-                        stroke="hsl(var(--primary))" 
+                      <Line
+                        type="monotone"
+                        dataKey="value"
+                        stroke="hsl(var(--primary))"
                         strokeWidth={2}
                         dot={{ fill: 'hsl(var(--primary))', strokeWidth: 2, r: 3 }}
                         activeDot={{ r: 5, fill: 'hsl(var(--primary))' }}

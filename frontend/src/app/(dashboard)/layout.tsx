@@ -47,7 +47,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 )}
             >
                 <div>
-                    <h2 className="font-semibold text-foreground">GrowQR Admin</h2>
+                    <h2 className="font-semibold text-foreground">GrowQR</h2>
                     <p className="text-sm text-muted-foreground">{today}</p>
                 </div>
 
@@ -73,7 +73,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     {/* User dropdown */}
                     <div className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity">
                         <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-semibold text-sm">
-                            {user && 'first_name' in user && user.first_name ? user.first_name.charAt(0).toUpperCase() : user && 'username' in user && user.username ? user.username.charAt(0).toUpperCase() : ''}
+                            {user && 'first_name' in user && user.first_name ? user.first_name.charAt(0).toUpperCase() : user && 'username' in user && user.username ? user.username.charAt(0).toUpperCase() : 'U'}
                         </div>
                         <div className="hidden sm:block">
                             <p className="text-sm font-medium text-foreground">

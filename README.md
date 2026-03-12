@@ -41,6 +41,3 @@ This project is structured for easy deployment to platforms like Vercel (Fronten
 cd frontend
 npm run build
 ```
-
----
-Managed by GrowQR Engineering Team.

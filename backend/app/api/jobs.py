@@ -7,7 +7,7 @@ from app.database import get_db
 from app.models import models
 from app.core.mail import send_email
 from app.core.config import settings
-from resume_parser import ResumeParser
+from app.core.resume_parser import ResumeParser
 from fastapi_cache import FastAPICache
 
 router = APIRouter(prefix="/api/resumes", tags=["jobs"])

@@ -82,10 +82,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    localStorage.clear();
+    sessionStorage.clear();
     setIsAuthenticated(false);
     setUser(null);
+    window.location.href = '/login';
   };
 
   if (loading) {

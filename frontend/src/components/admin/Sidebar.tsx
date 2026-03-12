@@ -67,7 +67,6 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
   const handleLogout = () => {
     logout();
-    window.location.href = '/login';
   };
 
   // Check if current user is a Business user
@@ -147,7 +146,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 {user && 'first_name' in user && user.first_name ? user.first_name : user && 'username' in user && user.username ? user.username : 'User'}
               </p>
               <p className="text-xs opacity-80 truncate">
-                {user && 'email' in user ? user.email : 'admin@growqr.com'}
+                {user && 'email' in user ? user.email : ''}
               </p>
             </div>
           </div>

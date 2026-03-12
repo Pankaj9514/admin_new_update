@@ -1,5 +1,4 @@
 # GrowQR Admin Hub
-
 A comprehensive administrative dashboard for managing GrowQR business operations, candidates, and AI-driven workflows.
 
 ## Features
@@ -44,4 +43,4 @@ npm run build
 ```
 
 ---
-© 2025 GrowQR. All rights reserved.
+Managed by GrowQR Engineering Team.

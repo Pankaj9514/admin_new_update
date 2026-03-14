@@ -160,8 +160,5 @@ async def bulk_resume_upload(background_tasks: BackgroundTasks, files: List[Uplo
         "results": results
     }
     
-    FastAPICache.clear(namespace="fastapi-cache")
-    return response
-    
-    FastAPICache.clear(namespace="fastapi-cache")
+    await FastAPICache.clear(namespace="fastapi-cache")
     return response

@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import models
+from app.core.config import settings
 
 # Security configuration
 SECRET_KEY = settings.SECRET_KEY

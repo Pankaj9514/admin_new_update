@@ -24,5 +24,8 @@ class Settings:
     
     # URLs
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "https://app.growqr.ai")
+    
+    # Auth
+    SECRET_KEY: str = os.getenv("SECRET_KEY", "your-default-secret-key-for-dev")
 
 settings = Settings()

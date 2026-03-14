@@ -27,12 +27,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (token && storedUser) {
       try {
         const parsedUser = JSON.parse(storedUser);
-        // Safety check to ensure we don't load stale or hardcoded data from old versions
-        if (parsedUser.email === 'admin@growqr.ai' || parsedUser.email === 'admin@growqr.com') {
-          localStorage.clear();
-          setLoading(false);
-          return;
-        }
         setUser(parsedUser);
         setIsAuthenticated(true);
       } catch {
@@ -53,7 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(response.user);
         return { success: true };
       }
-      return { success: true }; // Allow login even if response is weird for testing, but ideally fix backend
+      return { success: false };
     } catch (error: any) {
       console.error('Login error:', error);
       return { success: false };

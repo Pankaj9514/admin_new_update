@@ -5,7 +5,9 @@ from app.database import get_db
 from app.models import models
 from app.schemas.schemas import CategoryCreate, UseCaseCreate
 
-router = APIRouter(prefix="/api", tags=["data"])
+from app.core.security import get_current_user
+
+router = APIRouter(prefix="/api", tags=["data"], dependencies=[Depends(get_current_user)])
 
 @router.get('/categories')
 def list_categories(search: Optional[str] = None, db: Session = Depends(get_db)):

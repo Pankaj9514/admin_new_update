@@ -11,3 +11,6 @@ python-dotenv
 resend
 redis
 fastapi-cache2[redis]
+PyJWT
+passlib[recommended]
+bcrypt

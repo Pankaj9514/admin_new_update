@@ -150,10 +150,13 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
 
         setProgress(Math.round(((batch) / totalBatches) * 80) + 5);
 
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+        const token = localStorage.getItem('token');
         const response = await fetch(
-          `http://localhost:8000/api/resumes/bulk-upload`,
+          `${apiUrl}/resumes/bulk-upload`,
           {
             method: 'POST',
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {},
             body: formData,
           }
         );
@@ -315,8 +318,8 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
           {/* Drop Zone */}
           <div
             className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${dragActive
-                ? 'border-primary bg-primary/5'
-                : 'border-border hover:border-primary/50'
+              ? 'border-primary bg-primary/5'
+              : 'border-border hover:border-primary/50'
               }`}
             onDragEnter={handleDrag}
             onDragLeave={handleDrag}

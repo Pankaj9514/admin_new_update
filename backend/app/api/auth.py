@@ -1,11 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, status
 from sqlalchemy.orm import Session
 from typing import Dict, Any
 import uuid
+from datetime import timedelta
 from app.database import get_db
 from app.models import models
 from app.schemas.schemas import LoginRequest
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password, create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.core.mail import send_email
 from app.core.config import settings
 from fastapi_cache import FastAPICache
@@ -14,26 +15,32 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 @router.post('/login')
 def login(req: LoginRequest, db: Session = Depends(get_db)):
-    password_hash = hash_password(req.password)
-    user = db.query(models.User).filter(
-        models.User.email == req.email,
-        models.User.password_hash == password_hash
-    ).first()
+    user = db.query(models.User).filter(models.User.email == req.email).first()
     
-    if user:
-        return {
-            'success': True,
-            'user': {
-                'id': user.id,
-                'username': user.email.split('@')[0],
-                'first_name': user.first_name,
-                'last_name': user.last_name,
-                'email': user.email,
-                'role': user.user_type
-            },
-            'token': 'jwt-token-' + str(uuid.uuid4())
-        }
-    raise HTTPException(status_code=401, detail='Invalid credentials')
+    if not user or not verify_password(req.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": user.email}, expires_delta=access_token_expires
+    )
+    
+    return {
+        'success': True,
+        'user': {
+            'id': user.id,
+            'username': user.email.split('@')[0],
+            'first_name': user.first_name,
+            'last_name': user.last_name,
+            'email': user.email,
+            'role': user.user_type
+        },
+        'token': access_token
+    }
 
 @router.post('/signup')
 def signup(req: Dict[str, Any], db: Session = Depends(get_db)):
@@ -64,10 +71,14 @@ def signup(req: Dict[str, Any], db: Session = Depends(get_db)):
     # Invalidate cache
     FastAPICache.clear(namespace="fastapi-cache")
 
-    token = 'jwt-token-' + str(uuid.uuid4())
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": new_user.email}, expires_delta=access_token_expires
+    )
+    
     return {
         'success': True,
-        'token': token,
+        'token': access_token,
         'user': {
             'id': new_user.id,
             'username': new_user.email.split('@')[0],
@@ -94,21 +105,24 @@ def generate_magic_link(req: Dict[str, str], background_tasks: BackgroundTasks, 
             first_name=display_name,
             email=email,
             user_type="candidate",
-            status="active"
+            status="active",
+            password_hash=hash_password(str(uuid.uuid4()))
         )
         db.add(user)
         db.commit()
         db.refresh(user)
     
     token = str(uuid.uuid4())
-    magic_token = models.MagicToken(token=token, email=email)
+    # Set expiration for magic token (15 minutes)
+    expires_at = datetime.utcnow() + timedelta(minutes=15)
+    magic_token = models.MagicToken(token=token, email=email, expires_at=expires_at)
     db.add(magic_token)
     db.commit()
     
     # Send Real Email (Background)
     login_url = f"{settings.FRONTEND_URL}/magic-login?token={token}"
     subject = "Your Magic Login Link"
-    body = f"Hello,\n\nUse the link below to log in to your dashboard:\n\n{login_url}\n\nThis link is for {display_name} ({email})."
+    body = f"Hello,\n\nUse the link below to log in to your dashboard:\n\n{login_url}\n\nThis link is for {display_name} ({email}). It expires in 15 minutes."
     
     background_tasks.add_task(send_email, email, subject, body)
     
@@ -121,16 +135,34 @@ def generate_magic_link(req: Dict[str, str], background_tasks: BackgroundTasks, 
 
 @router.get('/verify-magic-link')
 def verify_magic_link(token: str, db: Session = Depends(get_db)):
-    magic_token = db.query(models.MagicToken).filter(models.MagicToken.token == token).first()
+    magic_token = db.query(models.MagicToken).filter(
+        models.MagicToken.token == token,
+        models.MagicToken.expires_at > datetime.utcnow()
+    ).first()
+    
     if not magic_token:
-        raise HTTPException(status_code=400, detail="Invalid or expired token")
+        raise HTTPException(status_code=400, detail="Invalid or expired magic link")
     
     user = db.query(models.User).filter(models.User.email == magic_token.email).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(
+        data={"sub": user.email}, expires_delta=access_token_expires
+    )
+    
+    # Clean up token after use
+    db.delete(magic_token)
+    db.commit()
+    
     return {
         "success": True,
-        "token": "session-" + str(uuid.uuid4()),
-        "user": user
+        "token": access_token,
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "first_name": user.first_name,
+            "role": user.user_type
+        }
     }

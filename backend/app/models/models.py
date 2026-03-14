@@ -19,7 +19,7 @@ class User(Base):
     country = Column(String, nullable=True)
     zip_code = Column(String, nullable=True)
     user_type = Column(String, default="candidate")
-    status = Column(String, default="active")
+    status = Column(String, default="active", index=True)
     profile_photo_url = Column(String, nullable=True)
     
     onboarding = Column(JSON, nullable=True)
@@ -27,7 +27,7 @@ class User(Base):
     metadata_fields = Column(JSON, nullable=True)
     
     password_hash = Column(String, nullable=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
     profile = relationship("UserProfile", back_populates="user", uselist=False)

@@ -4,7 +4,9 @@ from app.database import get_db
 from app.models import models
 from app.schemas.schemas import ProfileUpdate
 
-router = APIRouter(prefix="/api/profiles", tags=["profiles"])
+from app.core.security import get_current_user
+
+router = APIRouter(prefix="/api/profiles", tags=["profiles"], dependencies=[Depends(get_current_user)])
 
 @router.get('/{user_id}')
 def get_user_profile(user_id: int, db: Session = Depends(get_db)):

@@ -4,11 +4,11 @@ from typing import List, Optional, Dict
 import uuid
 from app.database import get_db
 from app.models import models
-from app.schemas.schemas import UserCreate
-from app.core.security import hash_password
+from app.schemas.schemas import UserCreate, UserOut
+from app.core.security import hash_password, get_current_user
 from fastapi_cache import FastAPICache
 
-router = APIRouter(prefix="/api", tags=["users"])
+router = APIRouter(prefix="/api", tags=["users"], dependencies=[Depends(get_current_user)])
 
 @router.get('/users')
 def list_users(page: int = 1, page_size: int = 10, search: Optional[str] = None, db: Session = Depends(get_db)):
@@ -36,7 +36,7 @@ def list_users(page: int = 1, page_size: int = 10, search: Optional[str] = None,
         'items': mapped_users
     }
 
-@router.get('/users/{user_id}')
+@router.get('/users/{user_id}', response_model=UserOut)
 def get_user(user_id: int, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
@@ -115,30 +115,12 @@ async def upload_user_photo(user_id: int, file: UploadFile = File(...), db: Sess
     
     return {"success": True, "url": file_path}
 
-@router.get('/candidates/{candidate_id}')
+@router.get('/candidates/{candidate_id}', response_model=UserOut)
 def get_candidate(candidate_id: int, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.id == candidate_id).first()
     if not user or user.user_type != "candidate":
         raise HTTPException(status_code=404, detail='Candidate not found')
     
-    if not user.onboarding:
-        user.onboarding = {
-            "professional_identity": "Full Stack Developer",
-            "background_category": "Software Engineering",
-            "experience_level": "Senior (5+ years)",
-            "career_objective": "Looking to lead innovation in AI-driven platforms.",
-            "onboarding_step": 3,
-            "onboarding_completed": True
-        }
-    
-    if not user.resume:
-        user.resume = {
-            "filename": f"resume_{user.first_name.lower().replace(' ', '_')}.pdf",
-            "upload_date": user.created_at.strftime("%Y-%m-%d %H:%M:%S"),
-            "file_size": "1.2 MB",
-            "url": "#"
-        }
-        
     return user
 
 @router.post('/candidates/{candidate_id}/regenerate-qr')
@@ -169,3 +151,20 @@ def reset_candidate_login(candidate_id: int, db: Session = Depends(get_db)):
         db.commit()
         
     return {"success": True, "message": "Login access has been reset."}
+from app.schemas.schemas import UserCreate, UserOut, BatchUpdateSchema, BatchDeleteSchema
+
+@router.post('/users/batch-update')
+def batch_update_users(batch: BatchUpdateSchema, db: Session = Depends(get_db)):
+    db.query(models.User).filter(models.User.id.in_(batch.ids)).update(
+        batch.data, synchronize_session=False
+    )
+    db.commit()
+    FastAPICache.clear(namespace="fastapi-cache")
+    return {"success": True, "count": len(batch.ids)}
+
+@router.post('/users/batch-delete')
+def batch_delete_users(batch: BatchDeleteSchema, db: Session = Depends(get_db)):
+    db.query(models.User).filter(models.User.id.in_(batch.ids)).delete(synchronize_session=False)
+    db.commit()
+    FastAPICache.clear(namespace="fastapi-cache")
+    return {"success": True, "count": len(batch.ids)}

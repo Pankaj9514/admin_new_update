@@ -77,16 +77,18 @@ export async function uploadUserProfilePhoto(userId: number, file: File): Promis
 
 // Bulk update candidates
 export async function bulkUpdateCandidates(ids: number[], data: Partial<User>): Promise<void> {
-  for (const id of ids) {
-    await apiFetch(`/users/${id}`, { method: 'PUT', body: JSON.stringify(data) });
-  }
+  await apiFetch('/users/batch-update', {
+    method: 'POST',
+    body: JSON.stringify({ ids, data })
+  });
 }
 
 // Bulk delete candidates
 export async function bulkDeleteCandidates(ids: number[]): Promise<void> {
-  for (const id of ids) {
-    await apiFetch(`/users/${id}`, { method: 'DELETE' });
-  }
+  await apiFetch('/users/batch-delete', {
+    method: 'POST',
+    body: JSON.stringify({ ids })
+  });
 }
 
 export async function createUser(userData: Partial<User>): Promise<User> {

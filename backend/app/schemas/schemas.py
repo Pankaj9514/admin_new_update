@@ -5,22 +5,23 @@ class LoginRequest(BaseModel):
     email: str
     password: str
 
-class UserCreate(BaseModel):
+class UserBase(BaseModel):
     first_name: str
     last_name: Optional[str] = None
     email: str
-    password: Optional[str] = None
     user_type: Optional[str] = "candidate"
-    phone: Optional[str] = None
-    gender: Optional[str] = None
-    date_of_birth: Optional[str] = None
-    address: Optional[str] = None
-    city: Optional[str] = None
-    state: Optional[str] = None
-    country: Optional[str] = None
-    zip_code: Optional[str] = None
     status: Optional[str] = 'active'
     profile_photo_url: Optional[str] = None
+
+class UserOut(UserBase):
+    id: int
+    created_at: Any
+    
+    class Config:
+        from_attributes = True
+
+class UserCreate(UserBase):
+    password: Optional[str] = None
 
 class CategoryCreate(BaseModel):
     name: str
@@ -47,3 +48,10 @@ class ProfileUpdate(BaseModel):
     education: Optional[List[Dict[str, Any]]] = None
     experience: Optional[List[Dict[str, Any]]] = None
     social_links: Optional[Dict[str, Any]] = None
+
+class BatchUpdateSchema(BaseModel):
+    ids: List[int]
+    data: Dict[str, Any]
+
+class BatchDeleteSchema(BaseModel):
+    ids: List[int]

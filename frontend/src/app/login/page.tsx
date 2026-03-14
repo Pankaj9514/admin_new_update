@@ -271,14 +271,10 @@ export default function LoginPage() {
             </form>
 
             {magicLink && (
-              <div className="mt-6 p-4 bg-primary/10 rounded-lg border border-primary/20 animate-fade-in">
-                <p className="text-xs font-semibold text-primary mb-2 uppercase tracking-wider">Your Magic Link (Simulated)</p>
-                <a
-                  href={magicLink}
-                  className="text-sm font-medium text-primary break-all hover:underline block"
-                >
-                  {magicLink}
-                </a>
+              <div className="mt-6 p-4 bg-primary/10 rounded-lg border border-primary/20 animate-fade-in text-center">
+                <p className="text-sm font-medium text-primary">
+                  Login link has been generated.
+                </p>
                 <p className="text-[10px] text-muted-foreground mt-2 italic">
                   In a production app, this would be sent to your inbox.
                 </p>

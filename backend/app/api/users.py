@@ -159,12 +159,12 @@ def batch_update_users(batch: BatchUpdateSchema, db: Session = Depends(get_db)):
         batch.data, synchronize_session=False
     )
     db.commit()
-    FastAPICache.clear(namespace="fastapi-cache")
+    await FastAPICache.clear(namespace="fastapi-cache")
     return {"success": True, "count": len(batch.ids)}
 
 @router.post('/users/batch-delete')
-def batch_delete_users(batch: BatchDeleteSchema, db: Session = Depends(get_db)):
+async def batch_delete_users(batch: BatchDeleteSchema, db: Session = Depends(get_db)):
     db.query(models.User).filter(models.User.id.in_(batch.ids)).delete(synchronize_session=False)
     db.commit()
-    FastAPICache.clear(namespace="fastapi-cache")
+    await FastAPICache.clear(namespace="fastapi-cache")
     return {"success": True, "count": len(batch.ids)}

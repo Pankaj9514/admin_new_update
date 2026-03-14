@@ -13,4 +13,4 @@ redis
 fastapi-cache2[redis]
 PyJWT
 passlib[recommended]
-bcrypt
+bcrypt==3.2.0

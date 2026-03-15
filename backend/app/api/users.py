@@ -154,7 +154,7 @@ def reset_candidate_login(candidate_id: int, db: Session = Depends(get_db)):
 from app.schemas.schemas import UserCreate, UserOut, BatchUpdateSchema, BatchDeleteSchema
 
 @router.post('/users/batch-update')
-def batch_update_users(batch: BatchUpdateSchema, db: Session = Depends(get_db)):
+async def batch_update_users(batch: BatchUpdateSchema, db: Session = Depends(get_db)):
     db.query(models.User).filter(models.User.id.in_(batch.ids)).update(
         batch.data, synchronize_session=False
     )

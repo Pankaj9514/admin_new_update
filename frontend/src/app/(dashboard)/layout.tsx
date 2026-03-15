@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import { Bell, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
-import AdminChatbot from '@/components/admin/AdminChatbot';
 import { useRouter } from 'next/navigation';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -77,8 +76,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {children}
             </main>
 
-            {/* AI Chatbot */}
-            <AdminChatbot />
+
         </div>
     );
 }

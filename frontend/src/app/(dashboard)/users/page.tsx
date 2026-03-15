@@ -37,7 +37,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import { fetchUsers, createUser, updateUser, deleteUser, User, UserType } from '@/lib/database';
-import UploadModal from '@/components/admin/UploadModal';
 import UserDetailModal from '@/components/admin/UserDetailModal';
 import EditUserModal from '@/components/admin/EditUserModal';
 import BulkResumeUpload from '@/components/admin/BulkResumeUpload';
@@ -169,10 +168,6 @@ export default function UsersPage() {
                 <Plus className="w-4 h-4 mr-2" />
                 Add User
               </Button>
-              <Button size="sm" onClick={() => setUploadOpen(true)}>
-                <Upload className="w-4 h-4 mr-2" />
-                Upload
-              </Button>
             </div>
           </div>
         </CardHeader>
@@ -297,14 +292,7 @@ export default function UsersPage() {
         <BulkResumeUpload onComplete={loadUsers} />
       )}
 
-      <UploadModal
-        open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        onUploadComplete={() => {
-          toast({ title: 'Upload Successful', description: 'User data has been imported.' });
-          loadUsers();
-        }}
-      />
+
 
       <UserDetailModal
         user={detailUser}

@@ -76,6 +76,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import * as XLSX from 'xlsx';
 import { fetchCandidates, updateUser, deleteUser, bulkUpdateCandidates, bulkDeleteCandidates, regenerateCandidateQR, resetCandidateLogin, generateMagicToken, sendMagicLinkEmail, User, UserType } from '@/lib/database';
+import { clearAuthSession } from '@/lib/api';
 import UserDetailModal from '@/components/admin/UserDetailModal';
 import EditUserModal from '@/components/admin/EditUserModal';
 import BulkResumeUpload from '@/components/admin/BulkResumeUpload';
@@ -116,7 +117,9 @@ export default function CandidateManagementPage() {
   const getLoginLink = (token: string) => `${window.location.origin}/magic-login?token=${token}`;
 
   const getMagicToken = (candidate: User): string | null => {
-    return (candidate.metadata as Record<string, unknown>)?.magic_token as string || null;
+    const metadata = (candidate as unknown as { metadata?: Record<string, unknown>; metadata_fields?: Record<string, unknown> }).metadata;
+    const metadataFields = (candidate as unknown as { metadata?: Record<string, unknown>; metadata_fields?: Record<string, unknown> }).metadata_fields;
+    return (metadata?.magic_token as string) || (metadataFields?.magic_token as string) || null;
   };
 
   const handleCopyLoginLink = (candidate: User) => {
@@ -374,29 +377,47 @@ export default function CandidateManagementPage() {
         date_filter: dateFilter !== 'all' ? dateFilter : undefined,
       });
 
-      const mappedUsers: User[] = (data.items || []).map(u => ({
-        id: u.id,
-        first_name: u.first_name,
-        last_name: u.last_name || '',
-        email: u.email,
-        phone: u.phone || '',
-        gender: u.gender || '',
-        date_of_birth: u.date_of_birth || '',
-        address: u.address || '',
-        city: u.city || '',
-        state: u.state || '',
-        country: u.country || '',
-        zip_code: u.zip_code || '',
-        user_type: 'candidate' as UserType,
-        status: (u.status || 'active') as 'active' | 'inactive' | 'pending',
-        metadata: u.metadata as Record<string, unknown> | undefined,
-        created_at: u.created_at,
-      }));
+      const mappedUsers: User[] = (data.items || []).map((u) => {
+        const raw = u as unknown as { metadata?: Record<string, unknown>; metadata_fields?: Record<string, unknown> };
+        return {
+          id: u.id,
+          first_name: u.first_name,
+          last_name: u.last_name || '',
+          email: u.email,
+          phone: u.phone || '',
+          gender: u.gender || '',
+          date_of_birth: u.date_of_birth || '',
+          address: u.address || '',
+          city: u.city || '',
+          state: u.state || '',
+          country: u.country || '',
+          zip_code: u.zip_code || '',
+          user_type: 'candidate' as UserType,
+          status: (u.status || 'active') as 'active' | 'inactive' | 'pending',
+          metadata: (raw.metadata || raw.metadata_fields) as Record<string, unknown> | undefined,
+          created_at: u.created_at,
+        };
+      });
 
       setCandidates(mappedUsers);
       setTotal(data.total);
       setSelectedIds(new Set());
-    } catch (error) {
+    } catch (error: any) {
+      const message = typeof error?.message === 'string' ? error.message : '';
+      const status = error?.status;
+      const looksUnauthorized =
+        status === 401 ||
+        message.includes('401') ||
+        message.toLowerCase().includes('could not validate credentials') ||
+        message.toLowerCase().includes('not authenticated') ||
+        message.toLowerCase().includes('unauthorized');
+
+      if (looksUnauthorized) {
+        clearAuthSession();
+        router.replace('/login');
+        return;
+      }
+
       console.error('Error loading candidates:', error);
       toast({ title: 'Error', description: 'Failed to load candidates.', variant: 'destructive' });
     } finally {
@@ -773,7 +794,6 @@ export default function CandidateManagementPage() {
                   <TableHead className="font-semibold">NAME</TableHead>
                   <TableHead className="font-semibold">EMAIL</TableHead>
                   <TableHead className="font-semibold text-center">QR / LOGIN</TableHead>
-                  <TableHead className="font-semibold">LOCATION</TableHead>
                   <TableHead className="font-semibold text-center">STATUS</TableHead>
                   <TableHead className="font-semibold">CREATED</TableHead>
                   <TableHead className="font-semibold text-center">ACTIONS</TableHead>
@@ -782,14 +802,14 @@ export default function CandidateManagementPage() {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-12">
+                    <TableCell colSpan={7} className="text-center py-12">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                       <p className="text-muted-foreground mt-2">Loading candidates...</p>
                     </TableCell>
                   </TableRow>
                 ) : candidates.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                       {hasActiveFilters ? 'No candidates match your filters' : 'No candidates found'}
                     </TableCell>
                   </TableRow>
@@ -815,7 +835,7 @@ export default function CandidateManagementPage() {
                       <TableCell className="text-muted-foreground">{candidate.email}</TableCell>
                       <TableCell className="text-center">
                         {getMagicToken(candidate) ? (
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center">
                             <Button
                               variant="ghost"
                               size="icon"
@@ -824,15 +844,6 @@ export default function CandidateManagementPage() {
                               onClick={() => setQrCandidate(candidate)}
                             >
                               <QrCode className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-muted-foreground hover:bg-muted"
-                              title="Copy Login Link"
-                              onClick={() => handleCopyLoginLink(candidate)}
-                            >
-                              <Copy className="w-3.5 h-3.5" />
                             </Button>
                           </div>
                         ) : (
@@ -847,9 +858,6 @@ export default function CandidateManagementPage() {
                             Generate
                           </Button>
                         )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {[candidate.city, candidate.state, candidate.country].filter(Boolean).join(', ') || '-'}
                       </TableCell>
                       <TableCell className="text-center">
                         <DropdownMenu>

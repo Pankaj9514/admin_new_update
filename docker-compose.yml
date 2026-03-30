@@ -1,32 +1,58 @@
 services:
   backend:
     build: ./backend
+    restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
       - DATABASE_URL=postgresql://postgres:admin123@db:5432/postgrace
       - REDIS_URL=redis://redis:6379/0
       - SECRET_KEY=9e8f7d6c5b4a3a2b1c0d9e8f7d6c5b4a3a2b1c0d9e8f7d6c5b4a3a2b1c0d9e8f
+      - FRONTEND_URL=http://localhost:3001
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:3001
+      - CLERK_SECRET_KEY=${CLERK_SECRET_KEY:-}
+      - CLERK_REDIRECT_URL=${CLERK_REDIRECT_URL:-https://app.growqr.ai/login}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     depends_on:
-      - redis
-      - db
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api
+    restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:8000/api
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   redis:
     image: redis:alpine
+    restart: unless-stopped
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
 
   db:
     image: postgres:15-alpine
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=admin123
@@ -35,14 +61,21 @@ services:
       - "6433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgrace"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   adminer:
     image: adminer
-    restart: always
+    restart: unless-stopped
     ports:
       - "8080:8080"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
 volumes:
   postgres_data:

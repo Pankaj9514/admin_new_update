@@ -75,3 +75,15 @@ class UserProfile(Base):
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
     user = relationship("User", back_populates="profile")
+
+
+class ResumeUploadLog(Base):
+    __tablename__ = "resume_upload_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    filename = Column(String, nullable=False)
+    candidate_name = Column(String, nullable=True)
+    email = Column(String, nullable=True, index=True)
+    status = Column(String, nullable=False, index=True)  # success | duplicate | failed
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)

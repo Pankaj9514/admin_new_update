@@ -54,6 +54,31 @@ class ResumeParser:
         return None
     
     @staticmethod
+    def clean_name(name: Optional[str]) -> str:
+        """Remove phone/email/noise from a raw name string."""
+        if not name:
+            return ""
+
+        cleaned = name.strip()
+
+        # Remove emails and common labels that often appear on same line.
+        cleaned = ResumeParser.EMAIL_PATTERN.sub(" ", cleaned)
+        cleaned = re.sub(r'(?i)\b(phone|mobile|contact|email|e-mail)\b\s*:?\s*', ' ', cleaned)
+
+        # Remove phone-like number blocks.
+        cleaned = re.sub(r'\+?\d[\d\-\s()]{6,}\d', ' ', cleaned)
+
+        # Keep name-safe characters only.
+        cleaned = re.sub(r"[^A-Za-z\s.'-]", " ", cleaned)
+        cleaned = re.sub(r'\s+', ' ', cleaned).strip(" -,:;|")
+
+        # Convert spaced letters like "H I M A N S H U" -> "HIMANSHU".
+        if re.fullmatch(r'(?:[A-Za-z]\s+){2,}[A-Za-z]', cleaned):
+            cleaned = cleaned.replace(" ", "")
+
+        return cleaned
+
+    @staticmethod
     def extract_name(text: str, email: Optional[str] = None) -> Optional[str]:
         """
         Extract candidate name from resume.
@@ -67,24 +92,19 @@ class ResumeParser:
         if not lines:
             return None
         
-        # Strategy 1: First line is often the name
-        first_line = lines[0]
-        
-        # Skip if first line looks like a header/title
+        # First few lines usually contain the candidate's name.
         skip_words = ['resume', 'cv', 'curriculum', 'vitae', 'profile', 'objective']
-        if any(word in first_line.lower() for word in skip_words):
-            if len(lines) > 1:
-                first_line = lines[1]
-        
-        # Clean up the name (remove special characters, numbers at start)
-        name = re.sub(r'^[\d\W]+', '', first_line)
-        name = re.sub(r'[|•·].*$', '', name)  # Remove anything after separators
-        name = name.strip()
-        
-        # Validate: name should be 2-50 chars, contain letters
-        if name and 2 <= len(name) <= 50 and re.search(r'[a-zA-Z]', name):
-            # Check if it looks like a name (not an email, phone, or address)
-            if not ResumeParser.EMAIL_PATTERN.search(name):
+        for raw_line in lines[:6]:
+            line = raw_line.strip()
+            if not line:
+                continue
+            if any(word in line.lower() for word in skip_words):
+                continue
+
+            name = ResumeParser.clean_name(line)
+
+            # Validate: reasonable length, letters present, not address-like.
+            if name and 2 <= len(name) <= 60 and re.search(r'[a-zA-Z]', name):
                 if not any(indicator in name.lower() for indicator in ResumeParser.ADDRESS_INDICATORS):
                     return name
         

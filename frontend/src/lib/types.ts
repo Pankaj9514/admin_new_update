@@ -62,6 +62,10 @@ export interface DashboardStats {
     newUsersLastMonth: number;
     userGrowthPercent: number;
     usersByDay: { name: string; value: number }[];
+    resumeUploadsToday: number;
+    resumeUploadsLast7Days: number;
+    resumeUploadsLast30Days: number;
+    resumeUploadsByDay: { name: string; value: number }[];
     usersByStatus: { name: string; value: number; color: string }[];
 }
 

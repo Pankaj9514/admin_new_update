@@ -7,12 +7,11 @@ import {
   Users,
   MoreHorizontal,
   ArrowRight,
-  Download,
-  Calendar,
   UserCheck,
   UserX,
   Clock,
   Loader2,
+  FileText,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -28,6 +27,8 @@ import {
   Cell,
 } from 'recharts';
 import { fetchDashboardStats, DashboardStats } from '@/lib/database';
+import { clearAuthSession } from '@/lib/api';
+import { useRouter } from 'next/navigation';
 
 // Default empty stats
 const defaultStats: DashboardStats = {
@@ -39,6 +40,10 @@ const defaultStats: DashboardStats = {
   newUsersLastMonth: 0,
   userGrowthPercent: 0,
   usersByDay: [],
+  resumeUploadsToday: 0,
+  resumeUploadsLast7Days: 0,
+  resumeUploadsLast30Days: 0,
+  resumeUploadsByDay: [],
   usersByStatus: [
     { name: 'Active', value: 0, color: 'hsl(var(--success))' },
     { name: 'Pending', value: 0, color: 'hsl(var(--warning))' },
@@ -46,23 +51,8 @@ const defaultStats: DashboardStats = {
   ],
 };
 
-const trafficData: any[] = [];
-
-const revenueData: any[] = [];
-
-const orderTimeData = [
-  { time: '9am', value: 20 },
-  { time: '10am', value: 35 },
-  { time: '11am', value: 45 },
-  { time: '12pm', value: 60 },
-  { time: '1pm', value: 40 },
-  { time: '2pm', value: 55 },
-  { time: '3pm', value: 50 },
-  { time: '4pm', value: 70 },
-];
-
 export default function DashboardPage() {
-  const [revenueTab, setRevenueTab] = useState<'today' | 'week' | 'month'>('month');
+  const router = useRouter();
   const [stats, setStats] = useState<DashboardStats>(defaultStats);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,17 +62,41 @@ export default function DashboardPage() {
       try {
         setError(null);
         const data = await fetchDashboardStats();
-        setStats(data);
-      } catch (err) {
-        console.error('Failed to load dashboard stats:', err);
-        setError('Failed to connect to database');
+        setStats({
+          ...defaultStats,
+          ...data,
+          usersByDay: Array.isArray(data?.usersByDay) ? data.usersByDay : [],
+          usersByStatus: Array.isArray(data?.usersByStatus) ? data.usersByStatus : defaultStats.usersByStatus,
+          resumeUploadsByDay: Array.isArray(data?.resumeUploadsByDay) ? data.resumeUploadsByDay : [],
+          resumeUploadsToday: Number(data?.resumeUploadsToday ?? 0),
+          resumeUploadsLast7Days: Number(data?.resumeUploadsLast7Days ?? 0),
+          resumeUploadsLast30Days: Number(data?.resumeUploadsLast30Days ?? 0),
+        });
+      } catch (err: any) {
+        const message = typeof err?.message === 'string' ? err.message : '';
+        const status = err?.status;
+        const looksUnauthorized =
+          status === 401 ||
+          message.includes('401') ||
+          message.toLowerCase().includes('could not validate credentials') ||
+          message.toLowerCase().includes('not authenticated') ||
+          message.toLowerCase().includes('unauthorized');
+
+        if (looksUnauthorized) {
+          clearAuthSession();
+          setError('Session expired. Please log in again.');
+          router.replace('/login');
+        } else {
+          console.error('Failed to load dashboard stats:', err);
+          setError('Failed to load dashboard data');
+        }
         setStats(defaultStats);
       } finally {
         setLoading(false);
       }
     };
     loadStats();
-  }, []);
+  }, [router]);
 
   const growthIsPositive = stats.userGrowthPercent >= 0;
 
@@ -347,40 +361,64 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
-          {/* Revenue Chart */}
+          {/* Daily Resume Uploads */}
           <Card className="col-span-12 lg:col-span-6 shadow-soft border-border">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-lg font-semibold">Revenue</CardTitle>
-              <div className="flex items-center gap-2">
-                <div className="flex rounded-lg border border-border overflow-hidden">
-                  {(['today', 'week', 'month'] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setRevenueTab(tab)}
-                      className={cn(
-                        'px-3 py-1.5 text-xs font-medium transition-colors capitalize',
-                        revenueTab === tab
-                          ? 'bg-muted text-foreground'
-                          : 'text-muted-foreground hover:text-foreground'
-                      )}
-                    >
-                      {tab}
-                    </button>
-                  ))}
-                </div>
-                <Button variant="outline" size="icon" className="h-8 w-8">
-                  <Calendar className="w-4 h-4" />
-                </Button>
+              <div>
+                <CardTitle className="text-lg font-semibold flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-primary" />
+                  Daily Resume Uploads
+                </CardTitle>
               </div>
+              <Button variant="ghost" size="icon" className="h-8 w-8">
+                <MoreHorizontal className="w-4 h-4" />
+              </Button>
             </CardHeader>
             <CardContent>
-              <div className="flex items-baseline gap-2 mb-4">
-                <span className="text-3xl font-bold">$0.00</span>
-                <span className="text-sm text-muted-foreground italic">No revenue data available</span>
+              <div className="grid grid-cols-3 gap-3 mb-4">
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Today</p>
+                  <p className="text-2xl font-bold">{(stats.resumeUploadsToday ?? 0).toLocaleString()}</p>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Last 7 Days</p>
+                  <p className="text-2xl font-bold">{(stats.resumeUploadsLast7Days ?? 0).toLocaleString()}</p>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Last 30 Days</p>
+                  <p className="text-2xl font-bold">{(stats.resumeUploadsLast30Days ?? 0).toLocaleString()}</p>
+                </div>
               </div>
-              <div className="h-48 flex items-center justify-center text-muted-foreground text-sm border border-dashed rounded-lg">
-                Revenue metrics will appear here
-              </div>
+              {stats.resumeUploadsByDay.length > 0 ? (
+                <div className="h-48">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={stats.resumeUploadsByDay}>
+                      <XAxis
+                        dataKey="name"
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 10 }}
+                        interval="preserveStartEnd"
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        tick={{ fontSize: 12 }}
+                        allowDecimals={false}
+                      />
+                      <Bar
+                        dataKey="value"
+                        fill="hsl(var(--primary))"
+                        radius={[4, 4, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-48 flex items-center justify-center text-muted-foreground text-sm border border-dashed rounded-lg">
+                  No resume uploads yet. Upload resumes to see daily trend.
+                </div>
+              )}
             </CardContent>
           </Card>
 

@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+    const [now, setNow] = useState(new Date());
     const { user, isAuthenticated, loading } = useAuth();
     const router = useRouter();
 
@@ -19,6 +20,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         }
     }, [isAuthenticated, loading, router]);
 
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(new Date()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+
     if (loading || !isAuthenticated) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-background">
@@ -27,11 +33,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         );
     }
 
-    const today = new Date().toLocaleDateString('en-US', {
+    const today = now.toLocaleDateString('en-US', {
         weekday: 'long',
         year: 'numeric',
         month: 'long',
         day: 'numeric',
+    });
+    const currentTime = now.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
     });
 
     return (
@@ -47,7 +59,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
                 <div>
                     <h2 className="font-semibold text-foreground">GrowQR</h2>
-                    <p className="text-sm text-muted-foreground">{today}</p>
+                    <p className="text-sm text-muted-foreground">{today} • {currentTime}</p>
                 </div>
 
                 <div className="flex items-center gap-4">

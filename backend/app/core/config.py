@@ -21,6 +21,8 @@ class Settings:
     
     # Third Party
     RESEND_API_KEY: str = os.getenv("RESEND_API_KEY")
+    CLERK_SECRET_KEY: str = os.getenv("CLERK_SECRET_KEY")
+    CLERK_REDIRECT_URL: str = os.getenv("CLERK_REDIRECT_URL", "https://app.growqr.ai/login")
     
     # URLs
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "https://app.growqr.ai")

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { adminLogin, userLogin, userSignup, sendWelcomeEmail, AuthUser } from '@/lib/database';
+import { getToken, clearAuthSession } from '@/lib/api';
 
 interface AuthContextType {
   isAuthenticated: boolean;
@@ -21,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Check for existing auth token (email/password login)
-    const token = localStorage.getItem('token');
+    const token = getToken();
     const storedUser = localStorage.getItem('user');
 
     if (token && storedUser) {
@@ -30,11 +31,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(parsedUser);
         setIsAuthenticated(true);
       } catch {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        clearAuthSession();
       }
+    } else {
+      localStorage.removeItem('user');
     }
     setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const handleForcedLogout = () => {
+      setIsAuthenticated(false);
+      setUser(null);
+    };
+    window.addEventListener('auth:logout', handleForcedLogout);
+    return () => window.removeEventListener('auth:logout', handleForcedLogout);
   }, []);
 
   const login = async (email: string, password: string): Promise<{ success: boolean }> => {

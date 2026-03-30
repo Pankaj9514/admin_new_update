@@ -8,11 +8,47 @@ export function getApiBase(): string {
   return API_BASE;
 }
 
+function parseJwtPayload(token: string): Record<string, unknown> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = atob(base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '='));
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function isTokenExpired(token: string): boolean {
+  const payload = parseJwtPayload(token);
+  if (!payload || typeof payload.exp !== 'number') return false;
+  return Date.now() >= payload.exp * 1000;
+}
+
+export function clearAuthSession() {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  window.dispatchEvent(new Event('auth:logout'));
+}
+
+function getValidStoredToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const token = localStorage.getItem('token');
+  if (!token) return null;
+  if (isTokenExpired(token)) {
+    clearAuthSession();
+    return null;
+  }
+  return token;
+}
+
 export async function apiFetch<T>(
   path: string,
   opts: RequestInit = {}
 ): Promise<T> {
-  const token = localStorage.getItem('token');
+  const token = getValidStoredToken();
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
     ...(opts.headers || {}),
@@ -28,8 +64,13 @@ export async function apiFetch<T>(
   });
 
   if (!res.ok) {
+    if (res.status === 401) {
+      clearAuthSession();
+    }
     const error = await res.text();
-    throw new Error(error || `HTTP ${res.status}`);
+    const err = new Error(error || `HTTP ${res.status}`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
 
   return res.json();
@@ -47,7 +88,7 @@ export async function apiUpload<T>(
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${getApiBase()}${path}`);
 
-    const token = localStorage.getItem('token');
+    const token = getValidStoredToken();
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     }
@@ -66,6 +107,9 @@ export async function apiUpload<T>(
           resolve(xhr.responseText as T);
         }
       } else {
+        if (xhr.status === 401) {
+          clearAuthSession();
+        }
         reject(new Error(xhr.responseText || `Upload failed: ${xhr.status}`));
       }
     };
@@ -81,11 +125,11 @@ export function setToken(token: string) {
 }
 
 export function getToken(): string | null {
-  return localStorage.getItem('token');
+  return getValidStoredToken();
 }
 
 export function removeToken() {
-  localStorage.removeItem('token');
+  clearAuthSession();
 }
 
 export function isAuthenticated(): boolean {

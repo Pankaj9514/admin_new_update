@@ -4,33 +4,55 @@ from redis import asyncio as aioredis
 from fastapi_cache import FastAPICache
 from fastapi_cache.backends.redis import RedisBackend
 import os
+import time
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
-from app.database import engine, SessionLocal
+from app.database import engine
 from app.models import models
-from app.core.security import hash_password
 
 # Import Routers
 from app.api import auth, users, dashboard, data, jobs, profiles
 
-# Create tables
-models.Base.metadata.create_all(bind=engine)
-
 app = FastAPI(title=settings.PROJECT_NAME)
+
+extra_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
+allowed_origins = list(dict.fromkeys([
+    "http://localhost:3000",
+    settings.FRONTEND_URL,
+    *extra_origins,
+]))
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        settings.FRONTEND_URL,
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
+def init_database_with_retry(max_attempts: int = 30, delay_seconds: int = 2) -> None:
+    last_error = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            # Verify connectivity before touching metadata DDL.
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            models.Base.metadata.create_all(bind=engine)
+            print(">>> Database connection established and tables are ready")
+            return
+        except SQLAlchemyError as err:
+            last_error = err
+            print(f"!!! Database not ready (attempt {attempt}/{max_attempts}): {err}")
+            if attempt < max_attempts:
+                time.sleep(delay_seconds)
+    raise RuntimeError(f"Database initialization failed after {max_attempts} attempts") from last_error
+
 @app.on_event("startup")
 async def startup():
+    init_database_with_retry()
     try:
         redis = aioredis.from_url(settings.REDIS_URL, encoding="utf8", decode_responses=True)
         FastAPICache.init(RedisBackend(redis), prefix="fastapi-cache")

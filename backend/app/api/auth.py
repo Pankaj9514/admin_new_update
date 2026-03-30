@@ -2,12 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, status
 from sqlalchemy.orm import Session
 from typing import Dict, Any
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from app.database import get_db
 from app.models import models
 from app.schemas.schemas import LoginRequest
 from app.core.security import hash_password, verify_password, create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.core.mail import send_email
+from app.core.clerk import send_clerk_invitation, clerk_is_configured
 from app.core.config import settings
 from fastapi_cache import FastAPICache
 
@@ -119,17 +120,36 @@ def generate_magic_link(req: Dict[str, str], background_tasks: BackgroundTasks, 
     db.add(magic_token)
     db.commit()
     
-    # Send Real Email (Background)
     login_url = f"{settings.FRONTEND_URL}/magic-login?token={token}"
+    email_provider = "internal_email"
     subject = "Your Magic Login Link"
     body = f"Hello,\n\nUse the link below to log in to your dashboard:\n\n{login_url}\n\nThis link is for {display_name} ({email}). It expires in 15 minutes."
-    
-    background_tasks.add_task(send_email, email, subject, body)
+    if clerk_is_configured():
+        email_provider = "clerk"
+        background_tasks.add_task(
+            send_clerk_invitation,
+            email,
+            {
+                "source": "magic_link_login",
+                "invited": True,
+            },
+            settings.CLERK_REDIRECT_URL,
+            {
+                "subject": subject,
+                "body": body,
+                "name": display_name,
+                "cta_url": login_url,
+                "cta_label": "Access Dashboard",
+            },
+        )
+    else:
+        background_tasks.add_task(send_email, email, subject, body)
     
     return {
         "success": True, 
         "token": token, 
         "email_queued": True,
+        "provider": email_provider,
         "message": f"Magic link process started for {email}"
     }
 

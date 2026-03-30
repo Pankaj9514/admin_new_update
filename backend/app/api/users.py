@@ -27,6 +27,7 @@ def list_users(page: int = 1, page_size: int = 10, search: Optional[str] = None,
         u_dict = {c.name: getattr(u, c.name) for c in u.__table__.columns if c.name != 'password_hash'}
         u_dict['role'] = u.user_type
         u_dict['username'] = u.email.split('@')[0] if u.email else 'user'
+        u_dict['metadata'] = u.metadata_fields or {}
         mapped_users.append(u_dict)
         
     return {
@@ -45,6 +46,7 @@ def get_user(user_id: int, db: Session = Depends(get_db)):
     u_dict = {c.name: getattr(user, c.name) for c in user.__table__.columns if c.name != 'password_hash'}
     u_dict['role'] = user.user_type
     u_dict['username'] = user.email.split('@')[0] if user.email else 'user'
+    u_dict['metadata'] = user.metadata_fields or {}
     return u_dict
 
 @router.post('/users')
@@ -115,13 +117,17 @@ async def upload_user_photo(user_id: int, file: UploadFile = File(...), db: Sess
     
     return {"success": True, "url": file_path}
 
-@router.get('/candidates/{candidate_id}', response_model=UserOut)
+@router.get('/candidates/{candidate_id}')
 def get_candidate(candidate_id: int, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.id == candidate_id).first()
     if not user or user.user_type != "candidate":
         raise HTTPException(status_code=404, detail='Candidate not found')
     
-    return user
+    u_dict = {c.name: getattr(user, c.name) for c in user.__table__.columns if c.name != 'password_hash'}
+    u_dict['role'] = user.user_type
+    u_dict['username'] = user.email.split('@')[0] if user.email else 'user'
+    u_dict['metadata'] = user.metadata_fields or {}
+    return u_dict
 
 @router.post('/candidates/{candidate_id}/regenerate-qr')
 def regenerate_candidate_qr(candidate_id: int, db: Session = Depends(get_db)):
@@ -133,10 +139,9 @@ def regenerate_candidate_qr(candidate_id: int, db: Session = Depends(get_db)):
     magic_token = models.MagicToken(token=token, email=user.email)
     db.add(magic_token)
     
-    if not user.metadata_fields:
-        user.metadata_fields = {}
-    
-    user.metadata_fields["magic_token"] = token
+    metadata = dict(user.metadata_fields or {})
+    metadata["magic_token"] = token
+    user.metadata_fields = metadata
     db.commit()
     return {"success": True, "token": token}
 
@@ -147,7 +152,9 @@ def reset_candidate_login(candidate_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail='Candidate not found')
     
     if user.metadata_fields:
-        user.metadata_fields.pop("magic_token", None)
+        metadata = dict(user.metadata_fields)
+        metadata.pop("magic_token", None)
+        user.metadata_fields = metadata
         db.commit()
         
     return {"success": True, "message": "Login access has been reset."}

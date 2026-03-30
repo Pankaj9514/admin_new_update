@@ -4,7 +4,6 @@ from datetime import datetime, timedelta
 from app.database import get_db
 from app.models import models
 from app.core.security import hash_password, get_current_user
-from fastapi_cache.decorator import cache
 from fastapi_cache import FastAPICache
 
 router = APIRouter(tags=["dashboard"], dependencies=[Depends(get_current_user)])
@@ -15,6 +14,7 @@ def reset_database(db: Session = Depends(get_db)):
     from app.main import seed_initial_data
     
     db.query(models.MagicToken).delete()
+    db.query(models.ResumeUploadLog).delete()
     db.query(models.UserProfile).delete()
     db.query(models.UseCase).delete()
     db.query(models.Category).delete()
@@ -30,7 +30,6 @@ def reset_database(db: Session = Depends(get_db)):
 from sqlalchemy import func, cast, Date
 
 @router.get('/api/dashboard/stats')
-@cache(expire=300)
 def get_dashboard_stats(db: Session = Depends(get_db)):
     # Efficient counts directly in the database
     total = db.query(func.count(models.User.id)).scalar() or 0
@@ -62,6 +61,42 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
             'name': day.strftime('%b %d'),
             'value': daily_map.get(date_str, 0)
         })
+
+    # Resume upload metrics (all upload attempts)
+    start_of_today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    daily_upload_results = db.query(
+        cast(models.ResumeUploadLog.created_at, Date).label('day'),
+        func.count(models.ResumeUploadLog.id).label('count')
+    ).filter(
+        models.ResumeUploadLog.created_at >= thirty_days_ago
+    ).group_by(
+        'day'
+    ).all()
+
+    daily_upload_map = {r.day.strftime('%Y-%m-%d'): r.count for r in daily_upload_results}
+
+    resume_uploads_by_day = []
+    for i in range(30):
+        day = now - timedelta(days=29-i)
+        date_str = day.strftime('%Y-%m-%d')
+        resume_uploads_by_day.append({
+            'date': date_str,
+            'name': day.strftime('%b %d'),
+            'value': daily_upload_map.get(date_str, 0)
+        })
+
+    resume_uploads_today = db.query(func.count(models.ResumeUploadLog.id)).filter(
+        models.ResumeUploadLog.created_at >= start_of_today
+    ).scalar() or 0
+
+    resume_uploads_last_7_days = db.query(func.count(models.ResumeUploadLog.id)).filter(
+        models.ResumeUploadLog.created_at >= now - timedelta(days=7)
+    ).scalar() or 0
+
+    resume_uploads_last_30_days = db.query(func.count(models.ResumeUploadLog.id)).filter(
+        models.ResumeUploadLog.created_at >= thirty_days_ago
+    ).scalar() or 0
     
     # Growth metrics
     first_of_this_month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -91,6 +126,10 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         'newUsersThisWeek': new_this_week,
         'userGrowthPercent': growth,
         'usersByDay': users_by_day,
+        'resumeUploadsToday': resume_uploads_today,
+        'resumeUploadsLast7Days': resume_uploads_last_7_days,
+        'resumeUploadsLast30Days': resume_uploads_last_30_days,
+        'resumeUploadsByDay': resume_uploads_by_day,
         'usersByStatus': [
             {'name': 'Active', 'value': active, 'color': 'hsl(142, 76%, 36%)'},
             {'name': 'Pending', 'value': pending, 'color': 'hsl(38, 92%, 50%)'},

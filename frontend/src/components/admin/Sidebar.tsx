@@ -16,6 +16,8 @@ import {
   FileText,
   ScrollText,
   Briefcase,
+  BookOpen,
+  ClipboardCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import growqrLogo from '@/assets/growqr-logo.jpg';
@@ -46,6 +48,13 @@ const getNavSections = (isBusinessUser: boolean) => {
       items: [
         { to: '/categories', icon: FolderOpen, label: 'Categories' },
         { to: '/use-cases', icon: FileText, label: 'Use Cases' },
+      ],
+    },
+    {
+      title: 'UPSKILLING',
+      items: [
+        { to: '/courses', icon: BookOpen, label: 'Course' },
+        { to: '/assessments', icon: ClipboardCheck, label: 'Assessment' },
       ],
     },
     {

@@ -13,7 +13,7 @@ from app.database import engine
 from app.models import models
 
 # Import Routers
-from app.api import auth, users, dashboard, data, jobs, profiles
+from app.api import auth, users, dashboard, data, jobs, profiles, instance
 
 app = FastAPI(title=settings.PROJECT_NAME)
 
@@ -32,15 +32,181 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+DEFAULT_TENANT_NAME = "Default University"
+DEFAULT_TENANT_SLUG = "default"
+
+
+def _column_exists(conn, table_name: str, column_name: str) -> bool:
+    return bool(
+        conn.execute(
+            text(
+                """
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = :table_name
+                  AND column_name = :column_name
+                LIMIT 1
+                """
+            ),
+            {"table_name": table_name, "column_name": column_name},
+        ).scalar()
+    )
+
+
+def _table_exists(conn, table_name: str) -> bool:
+    return bool(
+        conn.execute(
+            text(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.tables
+                    WHERE table_schema = 'public'
+                      AND table_name = :table_name
+                )
+                """
+            ),
+            {"table_name": table_name},
+        ).scalar()
+    )
+
+
+def _bootstrap_tenant_schema(conn) -> None:
+    conn.execute(
+        text(
+            """
+            INSERT INTO tenants (name, slug, is_active, created_at, updated_at)
+            VALUES (:name, :slug, TRUE, NOW(), NOW())
+            ON CONFLICT (slug) DO NOTHING
+            """
+        ),
+        {"name": DEFAULT_TENANT_NAME, "slug": DEFAULT_TENANT_SLUG},
+    )
+    default_tenant_id = conn.execute(
+        text("SELECT id FROM tenants WHERE slug = :slug LIMIT 1"),
+        {"slug": DEFAULT_TENANT_SLUG},
+    ).scalar()
+    if not default_tenant_id:
+        raise RuntimeError("Default tenant could not be initialized")
+
+    tenant_tables = [
+        "users",
+        "categories",
+        "use_cases",
+        "magic_tokens",
+        "user_profiles",
+        "resume_upload_logs",
+        "instance_config",
+    ]
+    for table_name in tenant_tables:
+        if not _table_exists(conn, table_name):
+            continue
+        conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS tenant_id INTEGER"))
+        conn.execute(
+            text(f"UPDATE {table_name} SET tenant_id = :tenant_id WHERE tenant_id IS NULL"),
+            {"tenant_id": default_tenant_id},
+        )
+        conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table_name}_tenant_id ON {table_name} (tenant_id)"))
+
+    # Replace global category-name uniqueness with tenant-scoped uniqueness.
+    if _table_exists(conn, "categories"):
+        conn.execute(text("ALTER TABLE categories DROP CONSTRAINT IF EXISTS categories_name_key"))
+        conn.execute(text("DROP INDEX IF EXISTS ix_categories_name"))
+        conn.execute(
+            text(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_categories_tenant_name
+                ON categories (tenant_id, name)
+                """
+            )
+        )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_categories_name ON categories (name)"))
+
+    # Migrate legacy instance_features (key primary key) to tenant-aware schema.
+    if _table_exists(conn, "instance_features"):
+        has_id_col = _column_exists(conn, "instance_features", "id")
+        if not has_id_col:
+            conn.execute(text("DROP TABLE IF EXISTS instance_features_new"))
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE instance_features_new (
+                        id SERIAL PRIMARY KEY,
+                        tenant_id INTEGER,
+                        key VARCHAR NOT NULL,
+                        name VARCHAR NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                        locked BOOLEAN NOT NULL DEFAULT FALSE,
+                        source VARCHAR,
+                        category VARCHAR NOT NULL,
+                        created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW(),
+                        updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT NOW()
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO instance_features_new
+                    (tenant_id, key, name, description, enabled, locked, source, category, created_at, updated_at)
+                    SELECT
+                        :tenant_id,
+                        key,
+                        name,
+                        description,
+                        enabled,
+                        locked,
+                        source,
+                        category,
+                        COALESCE(created_at, NOW()),
+                        COALESCE(updated_at, NOW())
+                    FROM instance_features
+                    """
+                ),
+                {"tenant_id": default_tenant_id},
+            )
+            conn.execute(text("DROP TABLE instance_features"))
+            conn.execute(text("ALTER TABLE instance_features_new RENAME TO instance_features"))
+
+        conn.execute(text("ALTER TABLE instance_features ADD COLUMN IF NOT EXISTS tenant_id INTEGER"))
+        conn.execute(
+            text("UPDATE instance_features SET tenant_id = :tenant_id WHERE tenant_id IS NULL"),
+            {"tenant_id": default_tenant_id},
+        )
+        conn.execute(
+            text(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_instance_features_tenant_key
+                ON instance_features (tenant_id, key)
+                """
+            )
+        )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_instance_features_tenant_id ON instance_features (tenant_id)"))
+
+    # Ensure one instance_config row per tenant.
+    if _table_exists(conn, "instance_config"):
+        conn.execute(
+            text(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_instance_config_tenant
+                ON instance_config (tenant_id)
+                """
+            )
+        )
+
 
 def init_database_with_retry(max_attempts: int = 30, delay_seconds: int = 2) -> None:
     last_error = None
     for attempt in range(1, max_attempts + 1):
         try:
-            # Verify connectivity before touching metadata DDL.
-            with engine.connect() as conn:
+            with engine.begin() as conn:
                 conn.execute(text("SELECT 1"))
             models.Base.metadata.create_all(bind=engine)
+            with engine.begin() as conn:
+                _bootstrap_tenant_schema(conn)
             print(">>> Database connection established and tables are ready")
             return
         except SQLAlchemyError as err:
@@ -67,6 +233,7 @@ app.include_router(users.router)
 app.include_router(data.router)
 app.include_router(jobs.router)
 app.include_router(profiles.router)
+app.include_router(instance.router)
 
 @app.get("/")
 def read_root():

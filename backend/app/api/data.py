@@ -1,40 +1,175 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from typing import List, Optional
-from app.database import get_db
-from app.models import models
-from app.schemas.schemas import CategoryCreate, UseCaseCreate
 
 from app.core.security import get_current_user
+from app.database import get_db
+from app.models import models
+from app.schemas.schemas import CategoryCreate, CategoryUpdate, UseCaseCreate, UseCaseUpdate
 
 router = APIRouter(prefix="/api", tags=["data"], dependencies=[Depends(get_current_user)])
 
+
+def _tenant_id_from_user(current_user: models.User) -> int:
+    return int(current_user.tenant_id)
+
+
 @router.get('/categories')
-def list_categories(search: Optional[str] = None, db: Session = Depends(get_db)):
-    query = db.query(models.Category)
+def list_categories(
+    search: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    query = db.query(models.Category).filter(models.Category.tenant_id == tenant_id)
     if search:
         query = query.filter(models.Category.name.ilike(f"%{search}%"))
     return query.all()
 
+
 @router.post('/categories')
-def create_category(cat: CategoryCreate, db: Session = Depends(get_db)):
-    db_cat = models.Category(**cat.dict())
+def create_category(
+    cat: CategoryCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    db_cat = models.Category(tenant_id=tenant_id, **cat.dict())
     db.add(db_cat)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Role tag name already exists.")
     db.refresh(db_cat)
-    return {'success': True, 'id': db_cat.id}
+    return db_cat
+
+
+@router.put('/categories/{category_id}')
+def update_category(
+    category_id: int,
+    cat: CategoryUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    db_cat = (
+        db.query(models.Category)
+        .filter(models.Category.id == category_id, models.Category.tenant_id == tenant_id)
+        .first()
+    )
+    if not db_cat:
+        raise HTTPException(status_code=404, detail="Role tag not found.")
+
+    updates = cat.dict(exclude_unset=True)
+    for field, value in updates.items():
+        setattr(db_cat, field, value)
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Role tag name already exists.")
+    db.refresh(db_cat)
+    return db_cat
+
+
+@router.delete('/categories/{category_id}')
+def delete_category(
+    category_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    db_cat = (
+        db.query(models.Category)
+        .filter(models.Category.id == category_id, models.Category.tenant_id == tenant_id)
+        .first()
+    )
+    if not db_cat:
+        raise HTTPException(status_code=404, detail="Role tag not found.")
+
+    linked_query = db.query(models.UseCase).filter(
+        models.UseCase.category_id == category_id,
+        models.UseCase.tenant_id == tenant_id,
+    )
+    linked_count = linked_query.count()
+    if linked_count > 0:
+        linked_query.update({models.UseCase.category_id: None}, synchronize_session=False)
+
+    db.delete(db_cat)
+    db.commit()
+    return {"success": True, "unlinked_scenarios": linked_count}
+
 
 @router.get('/use-cases')
-def list_use_cases(category_id: Optional[int] = None, db: Session = Depends(get_db)):
-    query = db.query(models.UseCase)
+def list_use_cases(
+    category_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    query = db.query(models.UseCase).filter(models.UseCase.tenant_id == tenant_id)
     if category_id:
         query = query.filter(models.UseCase.category_id == category_id)
     return query.all()
 
+
 @router.post('/use-cases')
-def create_use_case(uc: UseCaseCreate, db: Session = Depends(get_db)):
-    db_uc = models.UseCase(**uc.dict())
+def create_use_case(
+    uc: UseCaseCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    db_uc = models.UseCase(tenant_id=tenant_id, **uc.dict())
     db.add(db_uc)
     db.commit()
     db.refresh(db_uc)
-    return {'success': True, 'id': db_uc.id}
+    return db_uc
+
+
+@router.put('/use-cases/{use_case_id}')
+def update_use_case(
+    use_case_id: int,
+    uc: UseCaseUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    db_uc = (
+        db.query(models.UseCase)
+        .filter(models.UseCase.id == use_case_id, models.UseCase.tenant_id == tenant_id)
+        .first()
+    )
+    if not db_uc:
+        raise HTTPException(status_code=404, detail="Use case not found.")
+
+    updates = uc.dict(exclude_unset=True)
+    for field, value in updates.items():
+        setattr(db_uc, field, value)
+
+    db.commit()
+    db.refresh(db_uc)
+    return db_uc
+
+
+@router.delete('/use-cases/{use_case_id}')
+def delete_use_case(
+    use_case_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    db_uc = (
+        db.query(models.UseCase)
+        .filter(models.UseCase.id == use_case_id, models.UseCase.tenant_id == tenant_id)
+        .first()
+    )
+    if not db_uc:
+        raise HTTPException(status_code=404, detail="Use case not found.")
+    db.delete(db_uc)
+    db.commit()
+    return {"success": True}

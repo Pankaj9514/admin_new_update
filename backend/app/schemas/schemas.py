@@ -28,11 +28,22 @@ class CategoryCreate(BaseModel):
     description: Optional[str] = None
     status: Optional[str] = 'active'
 
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    status: Optional[str] = None
+
 class UseCaseCreate(BaseModel):
     name: str
     description: Optional[str] = None
     category_id: Optional[int] = None
     status: Optional[str] = 'active'
+
+class UseCaseUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    category_id: Optional[int] = None
+    status: Optional[str] = None
 
 class CandidateOnboardingUpdate(BaseModel):
     professional_identity: Optional[str] = None

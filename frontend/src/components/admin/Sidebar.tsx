@@ -1,10 +1,11 @@
 "use client";
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { useInstanceBranding } from '@/hooks/use-instance-branding';
 import {
   Users,
   UserPlus,
@@ -14,7 +15,6 @@ import {
   ChevronRight,
   FolderOpen,
   FileText,
-  ScrollText,
   Briefcase,
   BookOpen,
   ClipboardCheck,
@@ -57,13 +57,6 @@ const getNavSections = (isBusinessUser: boolean) => {
         { to: '/assessments', icon: ClipboardCheck, label: 'Assessment' },
       ],
     },
-    {
-      title: 'SYSTEM',
-      items: [
-        { to: '/settings', icon: Settings, label: 'Settings' },
-        { to: '/logs', icon: ScrollText, label: 'Logs' },
-      ],
-    },
   ];
 
   return sections;
@@ -72,7 +65,13 @@ const getNavSections = (isBusinessUser: boolean) => {
 export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { logout, user } = useAuth();
   const pathname = usePathname();
-  const router = useRouter();
+  const { branding } = useInstanceBranding();
+  const [logoSrc, setLogoSrc] = useState(growqrLogo.src);
+
+  useEffect(() => {
+    const nextLogoSrc = String(branding.logoUrl || '').trim();
+    setLogoSrc(nextLogoSrc || growqrLogo.src);
+  }, [branding.logoUrl]);
 
   const handleLogout = () => {
     logout();
@@ -91,11 +90,20 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     >
       {/* Logo */}
       <div className="h-16 flex items-center px-4 border-b border-border">
-        <div className="flex items-center gap-2 overflow-hidden">
+        <div className="flex h-12 w-[176px] items-center overflow-hidden">
           <img
-            src={growqrLogo.src}
-            alt="GrowQR"
-            className="h-8 object-contain"
+            src={logoSrc}
+            alt={branding.name}
+            className={cn(
+              'h-12 w-full object-contain',
+              logoSrc !== growqrLogo.src && 'origin-left scale-[1.2]'
+            )}
+            referrerPolicy="no-referrer"
+            onError={() => {
+              if (logoSrc !== growqrLogo.src) {
+                setLogoSrc(growqrLogo.src);
+              }
+            }}
           />
         </div>
         <Button
@@ -141,6 +149,23 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
             </div>
           </div>
         ))}
+
+        <div className="mt-2 pt-2 border-t border-border/70">
+          <Link
+            href="/settings"
+            className={
+              cn(
+                'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors',
+                pathname === '/settings'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+              )
+            }
+          >
+            <Settings className="w-5 h-5 flex-shrink-0" />
+            {!collapsed && <span className="text-sm font-medium">Settings</span>}
+          </Link>
+        </div>
       </nav>
 
       {/* User section */}

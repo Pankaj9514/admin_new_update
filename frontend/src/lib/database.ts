@@ -28,6 +28,9 @@ export async function fetchCandidates(params: {
     page: params.page.toString(),
     page_size: params.page_size.toString(),
     ...(params.search && { search: params.search }),
+    ...(params.status && { status: params.status }),
+    ...(params.date_filter && { date_filter: params.date_filter }),
+    user_type: "candidate",
   });
   const result = await apiFetch<any>(`/users?${queryParams}`);
   return {

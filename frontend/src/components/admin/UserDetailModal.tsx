@@ -20,6 +20,7 @@ export default function UserDetailModal({ user, open, onClose }: UserDetailModal
 
   const statusColors = {
     active: 'bg-success/10 text-success border-success/20',
+    invited: 'bg-primary/10 text-primary border-primary/20',
     pending: 'bg-warning/10 text-warning border-warning/20',
     inactive: 'bg-muted text-muted-foreground border-border',
   };
@@ -41,7 +42,7 @@ export default function UserDetailModal({ user, open, onClose }: UserDetailModal
                 {user.first_name} {user.last_name}
               </h3>
               <Badge variant="outline" className={statusColors[(user.status || "active") as keyof typeof statusColors]}>
-                {(user.status || "active")}
+                {((user.status || "active").charAt(0).toUpperCase() + (user.status || "active").slice(1))}
               </Badge>
             </div>
           </div>

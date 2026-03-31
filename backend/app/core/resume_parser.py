@@ -23,6 +23,24 @@ class ResumeParser:
     ADDRESS_INDICATORS = ['street', 'st.', 'avenue', 'ave.', 'road', 'rd.', 
                           'drive', 'dr.', 'lane', 'ln.', 'boulevard', 'blvd.',
                           'apt', 'suite', 'floor', 'unit', '#']
+
+    JOB_TITLE_KEYWORDS = [
+        "manager",
+        "engineer",
+        "developer",
+        "analyst",
+        "consultant",
+        "executive",
+        "specialist",
+        "communications",
+        "marketing",
+        "intern",
+        "lead",
+        "director",
+        "officer",
+        "coordinator",
+        "associate",
+    ]
     
     @staticmethod
     def extract_text_from_pdf(file_content: bytes) -> str:
@@ -79,6 +97,35 @@ class ResumeParser:
         return cleaned
 
     @staticmethod
+    def is_valid_candidate_name(name: Optional[str]) -> bool:
+        """Validate that extracted name looks like a person name, not a job title/noise."""
+        cleaned = ResumeParser.clean_name(name)
+        if not cleaned:
+            return False
+
+        words = [w for w in cleaned.split() if w]
+        if len(words) > 5:
+            return False
+        if any(len(w) > 35 for w in words):
+            return False
+
+        lowered = f" {cleaned.lower()} "
+        if " at " in lowered:
+            return False
+        if any(f" {kw} " in lowered for kw in ResumeParser.JOB_TITLE_KEYWORDS):
+            return False
+        if any(token in lowered for token in ["resume", "curriculum vitae", "objective", "profile summary"]):
+            return False
+
+        # Must contain letters, and should not be mostly numeric/symbolic.
+        if not re.search(r"[A-Za-z]", cleaned):
+            return False
+        if re.fullmatch(r"[\W\d_]+", cleaned):
+            return False
+
+        return True
+
+    @staticmethod
     def extract_name(text: str, email: Optional[str] = None) -> Optional[str]:
         """
         Extract candidate name from resume.
@@ -91,6 +138,24 @@ class ResumeParser:
         
         if not lines:
             return None
+
+        # Strategy 1: explicit "Name: John Doe" style line.
+        for raw_line in lines[:20]:
+            match = re.search(r'(?i)\bname\b\s*[:\-]\s*(.+)$', raw_line)
+            if match:
+                name = ResumeParser.clean_name(match.group(1))
+                if ResumeParser.is_valid_candidate_name(name):
+                    return name
+
+        # Strategy 2: line containing email often has name before it.
+        if email:
+            email_lower = email.lower()
+            for raw_line in lines[:20]:
+                if email_lower in raw_line.lower():
+                    before_email = raw_line.lower().split(email_lower)[0]
+                    name = ResumeParser.clean_name(before_email)
+                    if ResumeParser.is_valid_candidate_name(name):
+                        return name
         
         # First few lines usually contain the candidate's name.
         skip_words = ['resume', 'cv', 'curriculum', 'vitae', 'profile', 'objective']
@@ -103,8 +168,7 @@ class ResumeParser:
 
             name = ResumeParser.clean_name(line)
 
-            # Validate: reasonable length, letters present, not address-like.
-            if name and 2 <= len(name) <= 60 and re.search(r'[a-zA-Z]', name):
+            if ResumeParser.is_valid_candidate_name(name):
                 if not any(indicator in name.lower() for indicator in ResumeParser.ADDRESS_INDICATORS):
                     return name
         

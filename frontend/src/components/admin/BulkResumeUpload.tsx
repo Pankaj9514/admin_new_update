@@ -22,6 +22,7 @@ import {
 import {
   Upload,
   FileText,
+  FileSpreadsheet,
   X,
   CheckCircle2,
   XCircle,
@@ -83,7 +84,10 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
     const invalidFiles: string[] = [];
 
     Array.from(fileList).forEach((file) => {
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      const lower = file.name.toLowerCase();
+      const isPdf = file.type === 'application/pdf' || lower.endsWith('.pdf');
+      const isCsv = file.type === 'text/csv' || lower.endsWith('.csv');
+      if (isPdf || isCsv) {
         validFiles.push(file);
       } else {
         invalidFiles.push(file.name);
@@ -93,7 +97,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
     if (invalidFiles.length > 0) {
       toast({
         title: 'Invalid Files Rejected',
-        description: `Only PDF files are accepted. Rejected: ${invalidFiles.slice(0, 3).join(', ')}${invalidFiles.length > 3 ? ` and ${invalidFiles.length - 3} more` : ''}`,
+        description: `Only PDF or CSV files are accepted. Rejected: ${invalidFiles.slice(0, 3).join(', ')}${invalidFiles.length > 3 ? ` and ${invalidFiles.length - 3} more` : ''}`,
         variant: 'destructive',
       });
     }
@@ -310,8 +314,8 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
       <Card className="shadow-soft border-border mt-6">
         <CardHeader className="border-b border-border">
           <CardTitle className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-primary" />
-            Bulk Resume Upload (PDF Only)
+            <FileSpreadsheet className="w-5 h-5 text-primary" />
+            Bulk Candidate Upload (PDF + CSV)
           </CardTitle>
         </CardHeader>
         <CardContent className="p-6">
@@ -328,15 +332,15 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
           >
             <Upload className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
             <p className="text-lg font-medium text-foreground mb-2">
-              Drag & drop PDF resumes here
+              Drag & drop PDF resumes or CSV file here
             </p>
             <p className="text-sm text-muted-foreground mb-4">
-              Supports up to 1000 PDFs per upload. Each candidate gets a unique QR code & login link.
+              Supports bulk PDF/CSV upload. Invalid name/email entries are marked failed automatically.
             </p>
             <input
               ref={inputRef}
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,application/pdf,.csv,text/csv"
               multiple
               onChange={handleFileSelect}
               className="hidden"
@@ -389,7 +393,11 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
                     className="flex items-center justify-between p-2 bg-muted/30 rounded"
                   >
                     <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-primary" />
+                      {file.name.toLowerCase().endsWith('.csv') ? (
+                        <FileSpreadsheet className="w-4 h-4 text-primary" />
+                      ) : (
+                        <FileText className="w-4 h-4 text-primary" />
+                      )}
                       <span className="text-sm truncate max-w-[300px]">{file.name}</span>
                       <span className="text-xs text-muted-foreground">
                         ({(file.size / 1024).toFixed(1)} KB)

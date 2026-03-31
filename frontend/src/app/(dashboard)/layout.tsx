@@ -7,12 +7,14 @@ import { Bell, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
+import { useInstanceBranding } from '@/hooks/use-instance-branding';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [now, setNow] = useState(new Date());
     const { user, isAuthenticated, loading } = useAuth();
     const router = useRouter();
+    const { branding } = useInstanceBranding();
 
     useEffect(() => {
         if (!loading && !isAuthenticated) {
@@ -58,7 +60,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 )}
             >
                 <div>
-                    <h2 className="font-semibold text-foreground">GrowQR</h2>
+                    <h2 className="font-semibold text-foreground">{branding.name}</h2>
                     <p className="text-sm text-muted-foreground">{today} • {currentTime}</p>
                 </div>
 

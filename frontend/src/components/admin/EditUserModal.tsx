@@ -174,13 +174,14 @@ export default function EditUserModal({ user, open, onClose, onSave, loading }: 
               <Label htmlFor="status">Status</Label>
               <Select
                 value={formData.status || 'active'}
-                onValueChange={(value) => setFormData({ ...formData, status: value as 'active' | 'inactive' | 'pending' })}
+                onValueChange={(value) => setFormData({ ...formData, status: value as 'active' | 'inactive' | 'pending' | 'invited' })}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="invited">Invited</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="inactive">Inactive</SelectItem>
                 </SelectContent>

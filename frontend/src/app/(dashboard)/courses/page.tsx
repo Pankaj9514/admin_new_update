@@ -1,27 +1,2624 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen } from "lucide-react";
+import { type ChangeEvent, useMemo, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  BookMarked,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardCheck,
+  Clock3,
+  Copy,
+  Download,
+  Eye,
+  FileUp,
+  FileSignature,
+  FileText,
+  Files,
+  Plus,
+  PlayCircle,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  Users,
+  Workflow,
+  X,
+  XCircle,
+} from "lucide-react";
 
-export default function CoursesPage() {
+type CourseCategory = "DEVELOPMENTS" | "DESIGN" | "MARKETING" | "DATA SCIENCE";
+
+type Course = {
+  id: number;
+  title: string;
+  category: CourseCategory;
+  rating: number;
+  students: string;
+  price: string;
+  image: string;
+};
+
+const courses: Course[] = [
+  {
+    id: 1,
+    title: "Complete Blender Creator: Learn 3D Modelling for Beginners",
+    category: "DEVELOPMENTS",
+    rating: 3.5,
+    students: "435,671",
+    price: "$16.00",
+    image: "https://images.unsplash.com/photo-1593642632559-0c6d3fc62b89?w=1200&h=700&fit=crop&crop=center",
+  },
+  {
+    id: 2,
+    title: "SQLBG 2025 for NEWBS: Weekender Crash Course",
+    category: "DEVELOPMENTS",
+    rating: 4.5,
+    students: "435,671",
+    price: "$13.00",
+    image: "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=1200&h=700&fit=crop&crop=faces",
+  },
+  {
+    id: 3,
+    title: "SEO 2021: Complete SEO Training + SEO for WordPress Websites",
+    category: "DEVELOPMENTS",
+    rating: 4.5,
+    students: "435,671",
+    price: "$13.00",
+    image: "https://images.unsplash.com/photo-1521737604893-d14cc237f11d?w=1200&h=700&fit=crop&crop=faces",
+  },
+  {
+    id: 4,
+    title: "Graphic Design Masterclass - Learn about great Design",
+    category: "DESIGN",
+    rating: 3.5,
+    students: "312,489",
+    price: "$18.00",
+    image: "https://images.unsplash.com/photo-1517048676732-d65bc937f952?w=1200&h=700&fit=crop&crop=faces",
+  },
+  {
+    id: 5,
+    title: "[NEW] Ultimate AWS Certified Cloud Practitioner - 2021",
+    category: "DEVELOPMENTS",
+    rating: 4.5,
+    students: "289,341",
+    price: "$14.00",
+    image: "https://images.unsplash.com/photo-1529070538774-1843cb3265df?w=1200&h=700&fit=crop&crop=faces",
+  },
+  {
+    id: 6,
+    title: "2021 Complete Python Bootcamp From Zero to Hero in Python",
+    category: "DEVELOPMENTS",
+    rating: 4.5,
+    students: "523,190",
+    price: "$15.00",
+    image: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?w=1200&h=700&fit=crop&crop=center",
+  },
+  {
+    id: 7,
+    title: "The Complete JavaScript Course 2025: From Zero to Expert!",
+    category: "DEVELOPMENTS",
+    rating: 4.8,
+    students: "678,234",
+    price: "$17.00",
+    image: "https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=1200&h=700&fit=crop&crop=center",
+  },
+  {
+    id: 8,
+    title: "Adobe Photoshop CC – Essentials Training Course",
+    category: "DESIGN",
+    rating: 4.2,
+    students: "198,765",
+    price: "$12.00",
+    image: "https://images.unsplash.com/photo-1516321497487-e288fb19713f?w=1200&h=700&fit=crop&crop=center",
+  },
+  {
+    id: 9,
+    title: "React - The Complete Guide 2025 (incl. React Router & Redux)",
+    category: "DEVELOPMENTS",
+    rating: 4.7,
+    students: "754,882",
+    price: "$19.00",
+    image: "https://images.unsplash.com/photo-1633356122544-f134324a6cee?w=1200&h=700&fit=crop&crop=center",
+  },
+  {
+    id: 10,
+    title: "The Complete Digital Marketing Course - 12 Courses in 1",
+    category: "MARKETING",
+    rating: 4.3,
+    students: "412,003",
+    price: "$11.00",
+    image: "https://images.unsplash.com/photo-1557838923-2985c318be48?w=1200&h=700&fit=crop&crop=center",
+  },
+  {
+    id: 11,
+    title: "Machine Learning A-Z: AI, Python & R + ChatGPT Bonus",
+    category: "DATA SCIENCE",
+    rating: 4.6,
+    students: "867,441",
+    price: "$20.00",
+    image: "https://images.unsplash.com/photo-1526379095098-d400fd0bf935?w=1200&h=700&fit=crop&crop=center",
+  },
+  {
+    id: 12,
+    title: "iOS & Swift - The Complete iOS App Development Bootcamp",
+    category: "DEVELOPMENTS",
+    rating: 4.8,
+    students: "340,215",
+    price: "$16.00",
+    image: "https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?w=1200&h=700&fit=crop&crop=center",
+  },
+];
+
+const categoryColors: Record<CourseCategory, { bg: string; text: string }> = {
+  DEVELOPMENTS: { bg: "#fff7ed", text: "#ea580b" },
+  DESIGN: { bg: "#fff7ed", text: "#ea580b" },
+  MARKETING: { bg: "#fff7ed", text: "#ea580b" },
+  "DATA SCIENCE": { bg: "#fff7ed", text: "#ea580b" },
+};
+
+type ContentOption = {
+  id: string;
+  title: string;
+  description: string;
+  aiPowered?: boolean;
+  icon: typeof BookOpen;
+  iconBg: string;
+  iconColor: string;
+};
+
+const contentOptions: ContentOption[] = [
+  {
+    id: "course",
+    title: "Course",
+    description: "Create and publish educational content for learners.",
+    icon: BookOpen,
+    iconBg: "#fff7ed",
+    iconColor: "#ea580b",
+  },
+  {
+    id: "page",
+    title: "Page",
+    description: "Create a standalone page containing educational content.",
+    aiPowered: true,
+    icon: FileText,
+    iconBg: "#fff7ed",
+    iconColor: "#ea580b",
+  },
+  {
+    id: "quiz",
+    title: "Quiz",
+    description: "Create an assessment that evaluates learners understanding of the material.",
+    aiPowered: true,
+    icon: ClipboardCheck,
+    iconBg: "#fff7ed",
+    iconColor: "#ea580b",
+  },
+  {
+    id: "assignment",
+    title: "Assignment",
+    description: "Create assignments for learners to do within a certain deadline.",
+    icon: FileSignature,
+    iconBg: "#fff7ed",
+    iconColor: "#ea580b",
+  },
+  {
+    id: "learning-path",
+    title: "Learning path",
+    description: "Create a structured and sequenced journey for learners to follow.",
+    icon: Workflow,
+    iconBg: "#fff7ed",
+    iconColor: "#ea580b",
+  },
+  {
+    id: "wiki",
+    title: "Wiki",
+    description: "Create a knowledge base where information related to the course.",
+    icon: BookMarked,
+    iconBg: "#fff7ed",
+    iconColor: "#ea580b",
+  },
+];
+
+function StarRating({ rating }: { rating: number }) {
   return (
-    <div className="p-6 lg:p-8 animate-fade-in">
-      <div className="mb-6">
-        <h1 className="text-2xl lg:text-3xl font-bold text-foreground">Course</h1>
-        <p className="text-muted-foreground mt-1">Upskilling courses will be managed here.</p>
+    <div className="flex items-center gap-0.5">
+      {[1, 2, 3, 4, 5].map((i) => {
+        const filled = i <= Math.floor(rating);
+        const half = i === Math.floor(rating) + 1 && rating % 1 >= 0.5;
+        return (
+          <span
+            key={i}
+            className="text-sm leading-none"
+            style={{ color: filled || half ? "#f59e0b" : "#e5e7eb" }}
+          >
+            ★
+          </span>
+        );
+      })}
+      <span className="ml-1 text-xs font-semibold text-slate-700">{rating.toFixed(1)}</span>
+    </div>
+  );
+}
+
+function CourseCard({ course }: { course: Course }) {
+  const catStyle = categoryColors[course.category];
+
+  return (
+    <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-xl">
+      <div className="h-48 overflow-hidden bg-slate-100">
+        <img
+          src={course.image}
+          alt={course.title}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).src = `https://picsum.photos/seed/course-${course.id}/900/520`;
+          }}
+        />
       </div>
 
-      <Card className="shadow-soft border-border">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-primary" />
-            Course Section
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">No course data yet. Add your course modules here.</p>
-        </CardContent>
-      </Card>
+      <div className="flex min-h-48 flex-col p-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <span
+            className="rounded-full px-3 py-1 text-[10px] font-bold tracking-wide uppercase"
+            style={{ backgroundColor: catStyle.bg, color: catStyle.text }}
+          >
+            {course.category}
+          </span>
+          <StarRating rating={course.rating} />
+        </div>
+
+        <h3 className="mb-4 line-clamp-2 flex-1 text-sm font-semibold leading-6 text-slate-900">
+          {course.title}
+        </h3>
+
+        <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+          <div className="flex items-center gap-1.5 text-xs text-slate-500">
+            <Users className="h-3.5 w-3.5" />
+            <span>
+              <strong className="font-semibold text-slate-700">{course.students}</strong> students
+            </span>
+          </div>
+          <span className="text-sm font-bold" style={{ color: "#ea580b" }}>
+            {course.price}
+          </span>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+type LearningPathWizardStep = 1 | 2 | 3 | 4 | 5 | 6;
+
+type LibraryItem = {
+  id: number;
+  title: string;
+  chapters: number;
+  description: string;
+  date: string;
+};
+
+type Learner = {
+  id: number;
+  name: string;
+  avatar: string;
+  tags: string[];
+};
+
+const libraryItems: LibraryItem[] = [
+  {
+    id: 1,
+    title: "Creating More Attractive Design",
+    chapters: 10,
+    description: "In this course, you will learn principles and techniques behind creating more attractive design.",
+    date: "July 8, 2016 10:30 AM",
+  },
+  {
+    id: 2,
+    title: "Consistantbility Margin and padding",
+    chapters: 10,
+    description: "Enhance button accessibility for improved user interface.",
+    date: "July 8, 2016 10:30 AM",
+  },
+  {
+    id: 3,
+    title: "Good Space to design element card",
+    chapters: 10,
+    description: "Ample space for crafting stylish element cards.",
+    date: "July 8, 2016 10:30 AM",
+  },
+  {
+    id: 4,
+    title: "How to lay outing clean design",
+    chapters: 10,
+    description: "Test your understanding of button design principles and methodology in this interactive quiz.",
+    date: "July 8, 2016 10:30 AM",
+  },
+  {
+    id: 5,
+    title: "Design screen pattern",
+    chapters: 8,
+    description: "Pattern systems to keep layouts consistent across devices.",
+    date: "July 9, 2016 11:00 AM",
+  },
+  {
+    id: 6,
+    title: "Mobile and Desktop Direction Layout",
+    chapters: 7,
+    description: "Design responsive direction and hierarchy for all breakpoints.",
+    date: "July 9, 2016 11:30 AM",
+  },
+];
+
+const learners: Learner[] = [
+  { id: 1, name: "Joeddy Moody", avatar: "https://i.pravatar.cc/96?img=11", tags: ["UI Design", "Design"] },
+  { id: 2, name: "Sany Shaffer", avatar: "https://i.pravatar.cc/96?img=12", tags: ["UI Design", "Design"] },
+  { id: 3, name: "Leighton Trebil", avatar: "https://i.pravatar.cc/96?img=13", tags: ["UI Design", "Design"] },
+  { id: 4, name: "Robertjohn Martin", avatar: "https://i.pravatar.cc/96?img=14", tags: ["UI Design", "Design"] },
+  { id: 5, name: "Eoghain McCormack", avatar: "https://i.pravatar.cc/96?img=15", tags: ["UI Design", "Design"] },
+  { id: 6, name: "Reice Hesch", avatar: "https://i.pravatar.cc/96?img=16", tags: ["UI Design", "Design"] },
+  { id: 7, name: "Alieu Yocum", avatar: "https://i.pravatar.cc/96?img=17", tags: ["UI Design", "Design"] },
+  { id: 8, name: "Andrea Yates", avatar: "https://i.pravatar.cc/96?img=18", tags: ["UI Design", "Design"] },
+  { id: 9, name: "Pele Cataldi", avatar: "https://i.pravatar.cc/96?img=19", tags: ["UI Design", "Design"] },
+  { id: 10, name: "Duriel Ripka", avatar: "https://i.pravatar.cc/96?img=20", tags: ["UI Design", "Design"] },
+  { id: 11, name: "Darrel Caswell", avatar: "https://i.pravatar.cc/96?img=21", tags: ["UI Design", "Design"] },
+  { id: 12, name: "Zacharius Trusela", avatar: "https://i.pravatar.cc/96?img=22", tags: ["UI Design", "Design"] },
+];
+
+function CreateContentBuilder({
+  selectedType,
+  onClose,
+}: {
+  selectedType: string;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState<LearningPathWizardStep>(1);
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [priceMode, setPriceMode] = useState<"paid" | "free">("paid");
+  const [audienceTargeting, setAudienceTargeting] = useState({
+    department: "Computer Science",
+    semester: "Semester 1",
+    batch: "Batch 2026",
+    skillLevel: "Beginner",
+  });
+  const [prerequisites, setPrerequisites] = useState<string[]>(["Basic camera handling", "Laptop with internet"]);
+  const [prerequisiteInput, setPrerequisiteInput] = useState("");
+  const [activeSource, setActiveSource] = useState<"library" | "stage" | "course" | "page" | "upload">("library");
+  const [showLibraryModal, setShowLibraryModal] = useState(false);
+  const [librarySearch, setLibrarySearch] = useState("");
+  const [tempSelectedLibraryIds, setTempSelectedLibraryIds] = useState<number[]>([1, 2, 3]);
+  const [selectedLibraryIds, setSelectedLibraryIds] = useState<number[]>([]);
+  const [autoAssign, setAutoAssign] = useState(false);
+  const [learnerSearch, setLearnerSearch] = useState("");
+  const [selectedLearnerIds, setSelectedLearnerIds] = useState<number[]>([1]);
+  const [recommendationType, setRecommendationType] = useState<"mandatory" | "optional">("mandatory");
+  const [recommendationPriority, setRecommendationPriority] = useState<"high" | "medium" | "low">("high");
+  const [recommendationReason, setRecommendationReason] = useState(
+    "Recommended to strengthen practical photography basics before advanced media courses.",
+  );
+  const [recommendationExpiry, setRecommendationExpiry] = useState("2026-09-30");
+  const [publishStatus, setPublishStatus] = useState<"draft" | "in-review" | "approved" | "published">("draft");
+  const [completion, setCompletion] = useState({
+    certification: false,
+    reenrollment: false,
+    gamification: false,
+    review: false,
+  });
+  const [showUploadSuccess, setShowUploadSuccess] = useState(false);
+
+  const selectedOption = contentOptions.find((opt) => opt.id === selectedType);
+  const titleText = selectedOption?.title || "Learning Path";
+  const heading = selectedType === "learning-path" ? "Create Learning Path" : `Create ${titleText}`;
+  const totalSteps = 6;
+  const progressCount = step;
+
+  const stepLabel =
+    step === 1
+      ? "Step: 1  Learning Path Overview"
+      : step === 2
+        ? "Step: 2  Add Content"
+        : step === 3
+          ? "Step: 3  Select Learner"
+          : step === 4
+            ? "Step: 4  Recommendation Rules"
+            : step === 5
+              ? "Step: 5  Publish Workflow"
+              : "Step: 6  Outcomes";
+
+  const continueLabel = step === 5 ? "Publish Path" : step === 6 ? "Finish" : "Continue";
+
+  const selectedLibraryItems = libraryItems.filter((item) => selectedLibraryIds.includes(item.id));
+
+  const filteredLibraryItems = libraryItems.filter((item) =>
+    item.title.toLowerCase().includes(librarySearch.toLowerCase()),
+  );
+
+  const filteredLearners = learners.filter((learner) =>
+    learner.name.toLowerCase().includes(learnerSearch.toLowerCase()),
+  );
+
+  const selectedLearners = learners.filter((learner) => selectedLearnerIds.includes(learner.id));
+  const enrolledCount = selectedLearnerIds.length === 0 ? 120 : selectedLearnerIds.length * 24;
+  const startedCount = Math.max(0, Math.round(enrolledCount * 0.76));
+  const completedCount = Math.max(0, Math.round(startedCount * 0.68));
+  const dropOffCount = Math.max(0, startedCount - completedCount);
+
+  const goNext = () => {
+    if (step === 1) {
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      if (selectedLibraryIds.length === 0) {
+        setShowLibraryModal(true);
+        return;
+      }
+      setStep(3);
+      return;
+    }
+
+    if (step === 3) {
+      setStep(4);
+      return;
+    }
+
+    if (step === 4) {
+      setStep(5);
+      return;
+    }
+
+    if (step === 5) {
+      setCompletion({
+        certification: true,
+        reenrollment: true,
+        gamification: true,
+        review: true,
+      });
+      setPublishStatus("published");
+      setStep(6);
+      return;
+    }
+
+    onClose();
+  };
+
+  const addPrerequisite = () => {
+    const cleaned = prerequisiteInput.trim();
+    if (!cleaned || prerequisites.some((item) => item.toLowerCase() === cleaned.toLowerCase())) {
+      return;
+    }
+    setPrerequisites((prev) => [...prev, cleaned]);
+    setPrerequisiteInput("");
+  };
+
+  const removePrerequisite = (value: string) => {
+    setPrerequisites((prev) => prev.filter((item) => item !== value));
+  };
+
+  const toggleLibraryItem = (id: number) => {
+    setTempSelectedLibraryIds((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
+  };
+
+  const applyLibrarySelection = () => {
+    setSelectedLibraryIds(tempSelectedLibraryIds);
+    setShowLibraryModal(false);
+  };
+
+  const toggleLearner = (id: number) => {
+    setSelectedLearnerIds((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
+  };
+
+  const sourceButtons = [
+    { id: "library", label: "Library", icon: BookOpen },
+    { id: "stage", label: "Stage", icon: Workflow },
+    { id: "course", label: "Course", icon: BookMarked },
+    { id: "page", label: "Page", icon: FileText },
+    { id: "upload", label: "Upload", icon: Upload },
+  ] as const;
+
+  return (
+    <div className="min-h-screen bg-slate-100 p-3 sm:p-5">
+      <div className="mx-auto w-full max-w-7xl rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-200 px-4 py-4 sm:px-6">
+          <div className="grid grid-cols-1 items-center gap-3 lg:grid-cols-3">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={onClose}
+                className="rounded-md p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{heading}</h1>
+            </div>
+
+            <p className="text-center text-sm font-semibold text-slate-700">{stepLabel}</p>
+
+            <div className="flex justify-start lg:justify-end">
+              <button
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-white"
+                style={{ backgroundColor: "#ea580b" }}
+                onClick={goNext}
+              >
+                {continueLabel}
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-6 gap-2">
+            {Array.from({ length: totalSteps }, (_, index) => index + 1).map((i) => (
+              <div
+                key={i}
+                className="h-1 rounded-full"
+                style={{ backgroundColor: i <= progressCount ? "#ea580b" : "#e2e8f0" }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-4 p-4 sm:p-6">
+          {step === 1 && (
+            <>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50">
+                  <div className="border-b border-slate-200 px-4 py-3">
+                    <h3 className="text-base font-semibold text-slate-800">Media</h3>
+                  </div>
+                  <div className="p-4">
+                    <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4">
+                      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-orange-100 text-[10px] font-bold text-orange-700">
+                              JPG
+                            </span>
+                            <div>
+                              <p className="text-sm font-semibold text-slate-700">Basic camera use and theory.jpg</p>
+                              <p className="text-xs text-slate-400">500kb</p>
+                            </div>
+                          </div>
+                          <button className="text-slate-400 hover:text-slate-600">
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <div className="mt-3 flex items-center gap-2">
+                          <div className="h-2 flex-1 rounded-full bg-slate-200">
+                            <div className="h-2 w-[70%] rounded-full" style={{ backgroundColor: "#ea580b" }} />
+                          </div>
+                          <span className="text-xs font-semibold text-slate-500">70%</span>
+                        </div>
+                      </div>
+                      <button className="mt-3 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-700">
+                        <Upload className="h-3.5 w-3.5" />
+                        Replace media
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4 lg:col-span-2">
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-slate-800">
+                      Title <span style={{ color: "#ea580b" }}>*</span>
+                    </label>
+                    <input
+                      defaultValue="Beginner's Photography: Basic Camera Use and Theory"
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] transition focus:ring-2"
+                    />
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-slate-50">
+                    <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+                      <p className="text-sm font-semibold text-slate-800">
+                        Full description <span style={{ color: "#ea580b" }}>*</span>
+                      </p>
+                      <button className="text-xs font-semibold text-slate-500 hover:text-slate-700">Edit</button>
+                    </div>
+                    <div className="border-b border-slate-200 px-4 py-2 text-sm text-slate-600">
+                      <div className="flex items-center gap-4">
+                        <span>Normal</span>
+                        <span className="font-bold">B</span>
+                        <span className="italic">I</span>
+                        <span className="underline">U</span>
+                        <span>•</span>
+                        <span>☰</span>
+                        <span>Tx</span>
+                      </div>
+                    </div>
+                    <textarea
+                      defaultValue="This learning path covers the fundamentals of photography, from understanding camera settings (ISO, shutter speed, aperture) to basic composition techniques. Perfect for beginners looking to take control of their camera and capture stunning images with confidence!"
+                      rows={5}
+                      className="w-full resize-none rounded-b-xl bg-slate-50 px-4 py-3 text-sm text-slate-700 outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50">
+                  <div className="border-b border-slate-200 px-4 py-3">
+                    <h3 className="text-base font-semibold text-slate-800">Intro Video</h3>
+                  </div>
+                  <div className="p-4">
+                    <div className="relative overflow-hidden rounded-lg border border-slate-200">
+                      <img
+                        src="https://images.unsplash.com/photo-1489515217757-5fd1be406fef?w=900&h=520&fit=crop&crop=center"
+                        alt="Intro video"
+                        className="h-52 w-full object-cover"
+                      />
+                      <button
+                        className="absolute inset-0 m-auto h-12 w-12 rounded-full bg-white/90 p-0 text-[#ea580b] shadow"
+                        aria-label="Play intro video"
+                      >
+                        <PlayCircle className="m-auto h-8 w-8" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50">
+                  <div className="border-b border-slate-200 px-4 py-3">
+                    <h3 className="text-base font-semibold text-slate-800">Option</h3>
+                  </div>
+                  <div className="space-y-3 p-4">
+                    {["Category", "Estimate duration", "Trainer", "Language"].map((item) => (
+                      <button
+                        key={item}
+                        className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700"
+                      >
+                        <span className="flex items-center gap-2">
+                          {item === "Estimate duration" ? <Clock3 className="h-4 w-4 text-slate-400" /> : <span className="text-slate-400">⋯</span>}
+                          {item}
+                        </span>
+                        <ChevronDown className="h-4 w-4 text-slate-400" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50">
+                  <div className="border-b border-slate-200 px-4 py-3">
+                    <h3 className="text-base font-semibold text-slate-800">Visibility</h3>
+                  </div>
+                  <div className="space-y-4 p-4">
+                    <button className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700">
+                      <span className="flex items-center gap-2">
+                        <Eye className="h-4 w-4 text-slate-400" />
+                        Public
+                      </span>
+                      <ChevronDown className="h-4 w-4 text-slate-400" />
+                    </button>
+
+                    <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                      <span className="text-sm font-medium text-slate-700">Schedule</span>
+                      <button
+                        type="button"
+                        onClick={() => setScheduleEnabled((v) => !v)}
+                        className="relative h-6 w-11 rounded-full transition"
+                        style={{ backgroundColor: scheduleEnabled ? "#ea580b" : "#e2e8f0" }}
+                      >
+                        <span
+                          className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition"
+                          style={{ left: scheduleEnabled ? "22px" : "2px" }}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Regular Price</p>
+                        <input
+                          defaultValue="$74"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                        />
+                      </div>
+                      <div>
+                        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Sale Price</p>
+                        <input
+                          defaultValue="$49"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Price mode</p>
+                      <div className="flex items-center gap-6">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                          <input
+                            type="radio"
+                            checked={priceMode === "paid"}
+                            onChange={() => setPriceMode("paid")}
+                            className="accent-[#ea580b]"
+                          />
+                          Paid
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                          <input
+                            type="radio"
+                            checked={priceMode === "free"}
+                            onChange={() => setPriceMode("free")}
+                            className="accent-[#ea580b]"
+                          />
+                          Free
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="mb-4">
+                  <h3 className="text-lg font-semibold text-slate-900">Audience Targeting</h3>
+                  <p className="text-sm text-slate-500">
+                    Define who should receive this recommendation in the student portal.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+                  <label className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Department</span>
+                    <select
+                      value={audienceTargeting.department}
+                      onChange={(e) =>
+                        setAudienceTargeting((prev) => ({
+                          ...prev,
+                          department: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                    >
+                      <option>Computer Science</option>
+                      <option>Business</option>
+                      <option>Design</option>
+                      <option>Engineering</option>
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Semester</span>
+                    <select
+                      value={audienceTargeting.semester}
+                      onChange={(e) =>
+                        setAudienceTargeting((prev) => ({
+                          ...prev,
+                          semester: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                    >
+                      <option>Semester 1</option>
+                      <option>Semester 2</option>
+                      <option>Semester 3</option>
+                      <option>Semester 4</option>
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Batch</span>
+                    <select
+                      value={audienceTargeting.batch}
+                      onChange={(e) =>
+                        setAudienceTargeting((prev) => ({
+                          ...prev,
+                          batch: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                    >
+                      <option>Batch 2026</option>
+                      <option>Batch 2025</option>
+                      <option>Batch 2024</option>
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Skill Level</span>
+                    <select
+                      value={audienceTargeting.skillLevel}
+                      onChange={(e) =>
+                        setAudienceTargeting((prev) => ({
+                          ...prev,
+                          skillLevel: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                    >
+                      <option>Beginner</option>
+                      <option>Intermediate</option>
+                      <option>Advanced</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="mt-4">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Prerequisites</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {prerequisites.map((item) => (
+                      <span key={item} className="inline-flex items-center gap-2 rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-[#ea580b]">
+                        {item}
+                        <button
+                          type="button"
+                          onClick={() => removePrerequisite(item)}
+                          className="rounded-full p-0.5 text-[#ea580b]/80 transition hover:bg-orange-100"
+                          aria-label={`Remove ${item}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <input
+                      value={prerequisiteInput}
+                      onChange={(e) => setPrerequisiteInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addPrerequisite();
+                        }
+                      }}
+                      placeholder="Add prerequisite"
+                      className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                    />
+                    <button
+                      type="button"
+                      onClick={addPrerequisite}
+                      className="rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600"
+                    >
+                      Add
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-6">
+              <div>
+                <p className="mb-2 text-sm font-semibold text-[#ea580b]">Learning path</p>
+                <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+                  Beginner's Photography: Basic Camera Use and Theory
+                </h2>
+                <p className="mt-4 max-w-4xl text-sm leading-7 text-slate-600 sm:text-base">
+                  This learning path covers the fundamentals of photography, from understanding camera settings (ISO, shutter speed, aperture) to basic composition techniques. Perfect for beginners looking to take control of their camera and capture stunning images with confidence!
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">Prototyping</span>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">Not Urgent</span>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">1 Week</span>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600">English</span>
+                </div>
+              </div>
+
+              {selectedLibraryIds.length === 0 ? (
+                <div>
+                  <h3 className="mb-4 text-lg font-semibold text-slate-800">Content</h3>
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                    {sourceButtons.map((btn) => {
+                      const Icon = btn.icon;
+                      const active = activeSource === btn.id;
+                      return (
+                        <button
+                          key={btn.id}
+                          className="flex flex-col items-center gap-2 rounded-xl border bg-white p-5 transition"
+                          style={{
+                            borderColor: active ? "#ea580b" : "#e2e8f0",
+                            boxShadow: active ? "inset 0 -2px 0 #ea580b" : "none",
+                            color: active ? "#ea580b" : "#64748b",
+                          }}
+                          onClick={() => {
+                            setActiveSource(btn.id);
+                            if (btn.id === "library") {
+                              setShowLibraryModal(true);
+                            }
+                          }}
+                        >
+                          <Icon className="h-6 w-6" />
+                          <span className="text-base font-medium">{btn.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="text-lg font-semibold text-slate-800">List Your Priority Path</h3>
+                    <select className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] transition focus:ring-2">
+                      <option>Sort by: Sequential</option>
+                      <option>Sort by: Title</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-3">
+                    {selectedLibraryItems.map((item) => (
+                      <article key={item.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <h4 className="text-base font-semibold text-slate-800">{item.title}</h4>
+                            <p className="mt-1 text-sm font-medium text-slate-500">{item.chapters} Chapter</p>
+                            <p className="mt-2 text-sm text-slate-500">{item.description}</p>
+                          </div>
+                          <div className="text-sm font-medium text-slate-400">{item.date}</div>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-900">Select Learners</h3>
+                  <p className="text-sm text-slate-500">Enroll learners in your path.</p>
+                </div>
+                <p className="text-sm font-semibold text-slate-500">Learner {filteredLearners.length}</p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-medium text-slate-700">Auto Assign</span>
+                  <button
+                    type="button"
+                    onClick={() => setAutoAssign((v) => !v)}
+                    className="relative h-6 w-11 rounded-full transition"
+                    style={{ backgroundColor: autoAssign ? "#ea580b" : "#e2e8f0" }}
+                  >
+                    <span
+                      className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition"
+                      style={{ left: autoAssign ? "22px" : "2px" }}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600">
+                    Add Filter
+                  </button>
+                  <input
+                    value={learnerSearch}
+                    onChange={(e) => setLearnerSearch(e.target.value)}
+                    placeholder="Search Learner"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] transition focus:ring-2"
+                  />
+                </div>
+              </div>
+
+              <div className="max-h-[560px] overflow-y-auto pr-2">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {filteredLearners.map((learner) => {
+                    const checked = selectedLearnerIds.includes(learner.id);
+                    return (
+                      <button
+                        key={learner.id}
+                        onClick={() => toggleLearner(learner.id)}
+                        className="rounded-xl border bg-white p-4 text-left transition"
+                        style={{
+                          borderColor: checked ? "#ea580b" : "#e2e8f0",
+                          boxShadow: checked ? "0 0 0 1px #ea580b inset" : "none",
+                        }}
+                      >
+                        <div className="mb-3 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <img src={learner.avatar} alt={learner.name} className="h-9 w-9 rounded-full object-cover" />
+                            <p className="text-sm font-semibold text-slate-800">{learner.name}</p>
+                          </div>
+                          <input readOnly type="checkbox" checked={checked} className="accent-[#ea580b]" />
+                        </div>
+                        <div className="flex gap-2">
+                          {learner.tags.map((tag) => (
+                            <span key={tag} className="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-[#ea580b]">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">Recommendation Rules</h3>
+                <p className="text-sm text-slate-500">
+                  Configure how this learning path is suggested to students in the portal.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                <div className="space-y-4 xl:col-span-2">
+                  <div className="rounded-xl border border-slate-200 bg-white p-4">
+                    <p className="mb-3 text-sm font-semibold text-slate-800">Recommendation Logic</p>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <label className="space-y-1">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Type</span>
+                        <div className="flex items-center gap-5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                          <label className="flex items-center gap-2 text-sm text-slate-700">
+                            <input
+                              type="radio"
+                              checked={recommendationType === "mandatory"}
+                              onChange={() => setRecommendationType("mandatory")}
+                              className="accent-[#ea580b]"
+                            />
+                            Mandatory
+                          </label>
+                          <label className="flex items-center gap-2 text-sm text-slate-700">
+                            <input
+                              type="radio"
+                              checked={recommendationType === "optional"}
+                              onChange={() => setRecommendationType("optional")}
+                              className="accent-[#ea580b]"
+                            />
+                            Optional
+                          </label>
+                        </div>
+                      </label>
+
+                      <label className="space-y-1">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Priority</span>
+                        <select
+                          value={recommendationPriority}
+                          onChange={(e) =>
+                            setRecommendationPriority(e.target.value as "high" | "medium" | "low")
+                          }
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                        >
+                          <option value="high">High</option>
+                          <option value="medium">Medium</option>
+                          <option value="low">Low</option>
+                        </select>
+                      </label>
+
+                      <label className="space-y-1 md:col-span-2">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Expiry Date</span>
+                        <input
+                          type="date"
+                          value={recommendationExpiry}
+                          onChange={(e) => setRecommendationExpiry(e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                        />
+                      </label>
+
+                      <label className="space-y-1 md:col-span-2">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recommendation Reason</span>
+                        <textarea
+                          value={recommendationReason}
+                          onChange={(e) => setRecommendationReason(e.target.value)}
+                          rows={3}
+                          className="w-full resize-none rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                    <p className="text-sm font-semibold text-slate-800">Completion & Engagement Controls</p>
+                    {[
+                      { key: "certification", title: "Certification", desc: "Issue completion certificate automatically." },
+                      { key: "reenrollment", title: "Re-Enrollment", desc: "Re-assign students who do not finish on time." },
+                      { key: "gamification", title: "Gamification", desc: "Reward points for chapter completion and activity." },
+                      { key: "review", title: "Learning Path Review", desc: "Collect student rating and qualitative feedback." },
+                    ].map((item) => {
+                      const key = item.key as keyof typeof completion;
+                      const value = completion[key];
+                      return (
+                        <div key={item.key} className="rounded-lg border border-slate-200 px-3 py-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-semibold text-slate-800">{item.title}</p>
+                              <p className="text-sm text-slate-500">{item.desc}</p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setCompletion((prev) => ({ ...prev, [key]: !prev[key] }))}
+                              className="relative h-6 w-11 rounded-full transition"
+                              style={{ backgroundColor: value ? "#ea580b" : "#e2e8f0" }}
+                            >
+                              <span
+                                className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition"
+                                style={{ left: value ? "22px" : "2px" }}
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="mb-3 text-sm font-semibold text-slate-800">Target Summary</p>
+                  <div className="space-y-2 text-sm text-slate-600">
+                    <p><span className="font-semibold text-slate-800">Department:</span> {audienceTargeting.department}</p>
+                    <p><span className="font-semibold text-slate-800">Semester:</span> {audienceTargeting.semester}</p>
+                    <p><span className="font-semibold text-slate-800">Batch:</span> {audienceTargeting.batch}</p>
+                    <p><span className="font-semibold text-slate-800">Skill:</span> {audienceTargeting.skillLevel}</p>
+                    <p><span className="font-semibold text-slate-800">Selected Learners:</span> {selectedLearnerIds.length}</p>
+                  </div>
+                  <div className="mt-4 border-t border-slate-200 pt-4">
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Prerequisites</p>
+                    <div className="flex flex-wrap gap-2">
+                      {prerequisites.map((item) => (
+                        <span key={item} className="rounded-full bg-orange-50 px-3 py-1 text-xs font-semibold text-[#ea580b]">
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 5 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">Publish Workflow</h3>
+                <p className="text-sm text-slate-500">
+                  Review exactly what students will see, then publish from Draft to Live.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <p className="mb-3 text-sm font-semibold text-slate-800">Workflow Status</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: "draft", label: "Draft" },
+                    { id: "in-review", label: "In Review" },
+                    { id: "approved", label: "Approved" },
+                    { id: "published", label: "Published" },
+                  ].map((status) => {
+                    const active = publishStatus === status.id;
+                    return (
+                      <button
+                        key={status.id}
+                        type="button"
+                        onClick={() => setPublishStatus(status.id as "draft" | "in-review" | "approved" | "published")}
+                        className="rounded-full border px-3 py-1 text-xs font-semibold transition"
+                        style={{
+                          backgroundColor: active ? "#fff7ed" : "#ffffff",
+                          borderColor: active ? "#fdba74" : "#e2e8f0",
+                          color: active ? "#ea580b" : "#64748b",
+                        }}
+                      >
+                        {status.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="mb-2 text-sm font-semibold text-slate-800">Student Portal Preview</p>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <span className="inline-flex rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-700">
+                      {recommendationType === "mandatory" ? "Mandatory" : "Recommended"} • {recommendationPriority.toUpperCase()} Priority
+                    </span>
+                    <h4 className="mt-3 text-base font-semibold text-slate-900">
+                      Beginner&apos;s Photography: Basic Camera Use and Theory
+                    </h4>
+                    <p className="mt-2 text-sm text-slate-600">{recommendationReason}</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600">{audienceTargeting.department}</span>
+                      <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600">{audienceTargeting.semester}</span>
+                      <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600">Expires {recommendationExpiry}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="mb-2 text-sm font-semibold text-slate-800">Publish Checklist</p>
+                  <div className="space-y-2 text-sm text-slate-600">
+                    <p>• Content items linked: <span className="font-semibold text-slate-800">{selectedLibraryIds.length}</span></p>
+                    <p>• Learners assigned: <span className="font-semibold text-slate-800">{selectedLearnerIds.length}</span></p>
+                    <p>• Recommendation type: <span className="font-semibold text-slate-800 capitalize">{recommendationType}</span></p>
+                    <p>• Current status: <span className="font-semibold text-[#ea580b] capitalize">{publishStatus.replace("-", " ")}</span></p>
+                  </div>
+                  <button
+                    type="button"
+                    className="mt-4 w-full rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600"
+                    onClick={() => setPublishStatus("published")}
+                  >
+                    Mark as Published
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 6 && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">Post-Publish Outcomes</h3>
+                <p className="text-sm text-slate-500">
+                  Track enrollment and completion to improve future recommendations.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                  { label: "Enrolled", value: enrolledCount },
+                  { label: "Started", value: startedCount },
+                  { label: "Completed", value: completedCount },
+                  { label: "Drop-off", value: dropOffCount },
+                ].map((metric) => (
+                  <div key={metric.label} className="rounded-xl border border-slate-200 bg-white p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{metric.label}</p>
+                    <p className="mt-2 text-2xl font-bold text-slate-900">{metric.value}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <p className="mb-3 text-sm font-semibold text-slate-800">Admin Actions</p>
+                <div className="flex flex-wrap gap-2">
+                  <button className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    Re-recommend to inactive learners
+                  </button>
+                  <button className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    Download engagement report
+                  </button>
+                  <button className="rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600">
+                    Create follow-up path
+                  </button>
+                </div>
+
+                <div className="mt-4 rounded-lg bg-orange-50 px-4 py-3 text-sm text-orange-800">
+                  Recommendation is live for {audienceTargeting.department}, {audienceTargeting.semester}, {audienceTargeting.batch}.
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showLibraryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4 py-8 backdrop-blur-[2px]">
+          <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl sm:p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-xl font-semibold text-slate-900">Select From Library</h3>
+              <button
+                className="rounded-md p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                onClick={() => setShowLibraryModal(false)}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-2">
+                <button className="rounded-lg bg-orange-50 px-3 py-1.5 text-sm font-semibold text-[#ea580b]">
+                  Figma Basic
+                </button>
+                <button className="rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-500">Folder LMS</button>
+              </div>
+              <input
+                value={librarySearch}
+                onChange={(e) => setLibrarySearch(e.target.value)}
+                placeholder="Search"
+                className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] transition focus:ring-2"
+              />
+            </div>
+
+            <div className="max-h-80 space-y-1 overflow-y-auto rounded-lg border border-slate-200">
+              {filteredLibraryItems.map((item) => {
+                const checked = tempSelectedLibraryIds.includes(item.id);
+                return (
+                  <label key={item.id} className="flex cursor-pointer items-center justify-between px-3 py-2 hover:bg-slate-50">
+                    <span className="text-sm font-medium text-slate-700">{item.title}</span>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleLibraryItem(item.id)}
+                      className="accent-[#ea580b]"
+                    />
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500">Mobile and Desktop Direction Layout</p>
+              <button
+                className="rounded-lg px-6 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                style={{ backgroundColor: "#ea580b" }}
+                onClick={applyLibrarySelection}
+                disabled={tempSelectedLibraryIds.length === 0}
+              >
+                Add
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showUploadSuccess && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4 py-8 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-2xl">
+            <div className="mb-3 flex justify-end">
+              <button
+                className="rounded-md p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+                onClick={() => setShowUploadSuccess(false)}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-orange-50 text-3xl">✅</div>
+            <p className="text-2xl font-semibold text-[#ea580b]">Successfully Uploaded</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type BrdBuilderStep = 1 | 2 | 3 | 4 | 5;
+
+type MicroLesson = {
+  id: number;
+  title: string;
+  description: string;
+  durationMinutes: number;
+};
+
+type AssessmentQuestion = {
+  id: number;
+  question: string;
+  options: [string, string, string, string];
+  correctOptionIndex: number;
+};
+
+type ContentLibraryEntry = {
+  id: string;
+  type: "Course" | "Assessment";
+  title: string;
+  createdAt: string;
+  published: boolean;
+  completionRate: number;
+  averageScore?: number;
+};
+
+function BrdCourseBuilder({
+  selectedType,
+  onClose,
+}: {
+  selectedType: string;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState<BrdBuilderStep>(1);
+  const [workflowError, setWorkflowError] = useState("");
+  const [sourceType, setSourceType] = useState<"pdf" | "video">("pdf");
+  const [pdfFileName, setPdfFileName] = useState("");
+  const [pdfFileSizeMb, setPdfFileSizeMb] = useState(0);
+  const [videoInputMode, setVideoInputMode] = useState<"file" | "url">("file");
+  const [videoFileName, setVideoFileName] = useState("");
+  const [videoFileSizeMb, setVideoFileSizeMb] = useState(0);
+  const [videoSourceUrl, setVideoSourceUrl] = useState("");
+  const [draftGenerated, setDraftGenerated] = useState(false);
+  const [courseTitle, setCourseTitle] = useState("Photography Foundation Program");
+  const [courseDescription, setCourseDescription] = useState(
+    "A structured micro-lesson course generated from your institute material.",
+  );
+  const [topicTag, setTopicTag] = useState("Photography Basics");
+  const [roleTag, setRoleTag] = useState("Creative Track");
+  const [microLessons, setMicroLessons] = useState<MicroLesson[]>([]);
+  const [assessmentTitle, setAssessmentTitle] = useState("Photography Foundation Assessment");
+  const [assessmentQuestions, setAssessmentQuestions] = useState<AssessmentQuestion[]>([]);
+  const [passThreshold, setPassThreshold] = useState(70);
+  const [isAssessmentMandatory, setIsAssessmentMandatory] = useState(true);
+  const [certificateOnPass, setCertificateOnPass] = useState(false);
+  const [coursePublished, setCoursePublished] = useState(false);
+  const [assessmentPublished, setAssessmentPublished] = useState(false);
+  const [courseVersion, setCourseVersion] = useState(1);
+  const [assessmentVersion, setAssessmentVersion] = useState(1);
+  const [courseDirty, setCourseDirty] = useState(false);
+  const [assessmentDirty, setAssessmentDirty] = useState(false);
+  const [courseCompletionRate] = useState(41);
+  const [assessmentCompletionRate] = useState(33);
+  const [assessmentAverageScore] = useState(76);
+  const [duplicateEntries, setDuplicateEntries] = useState<ContentLibraryEntry[]>([]);
+
+  const selectedOption = contentOptions.find((opt) => opt.id === selectedType);
+  const heading = selectedOption?.title === "Learning path" ? "Course Studio" : `${selectedOption?.title ?? "Course"} Studio`;
+  const totalSteps = 5;
+
+  const stepLabels: Record<BrdBuilderStep, string> = {
+    1: "Step: 1  Source Upload & Draft Generation",
+    2: "Step: 2  Course Review & Edit",
+    3: "Step: 3  Assessment Review & Thresholds",
+    4: "Step: 4  Independent Publish Controls",
+    5: "Step: 5  Content Library",
+  };
+
+  const creationDate = useMemo(
+    () =>
+      new Date().toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      }),
+    [],
+  );
+
+  const libraryEntries = useMemo<ContentLibraryEntry[]>(
+    () => [
+      {
+        id: "course-primary",
+        type: "Course",
+        title: `${courseTitle} v${courseVersion}`,
+        createdAt: creationDate,
+        published: coursePublished,
+        completionRate: courseCompletionRate,
+      },
+      {
+        id: "assessment-primary",
+        type: "Assessment",
+        title: `${assessmentTitle} v${assessmentVersion}`,
+        createdAt: creationDate,
+        published: assessmentPublished,
+        completionRate: assessmentCompletionRate,
+        averageScore: assessmentAverageScore,
+      },
+      ...duplicateEntries,
+    ],
+    [
+      assessmentAverageScore,
+      assessmentCompletionRate,
+      assessmentPublished,
+      assessmentTitle,
+      assessmentVersion,
+      courseCompletionRate,
+      coursePublished,
+      courseTitle,
+      courseVersion,
+      creationDate,
+      duplicateEntries,
+    ],
+  );
+
+  const continueLabel = step === 5 ? "Finish" : "Continue";
+  const activeSourceName =
+    sourceType === "pdf" ? pdfFileName : videoInputMode === "file" ? videoFileName : videoSourceUrl;
+  const activeSourceMeta =
+    sourceType === "pdf"
+      ? `Size: ${pdfFileSizeMb} MB`
+      : videoInputMode === "file"
+        ? `Size: ${videoFileSizeMb} MB`
+        : "Source: URL";
+
+  const handlePdfUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      setWorkflowError("Only PDF files are supported as per BRD.");
+      return;
+    }
+
+    const sizeMb = file.size / (1024 * 1024);
+    if (sizeMb > 20) {
+      setWorkflowError("Maximum supported PDF size is 20MB.");
+      return;
+    }
+
+    setPdfFileName(file.name);
+    setPdfFileSizeMb(Number(sizeMb.toFixed(2)));
+    setDraftGenerated(false);
+    setWorkflowError("");
+  };
+
+  const handleVideoUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const lowerName = file.name.toLowerCase();
+    const isVideo =
+      file.type.startsWith("video/") ||
+      lowerName.endsWith(".mp4") ||
+      lowerName.endsWith(".mov") ||
+      lowerName.endsWith(".mkv") ||
+      lowerName.endsWith(".webm");
+    if (!isVideo) {
+      setWorkflowError("Only video files are supported for Video Upload.");
+      return;
+    }
+
+    const sizeMb = file.size / (1024 * 1024);
+    if (sizeMb > 500) {
+      setWorkflowError("Maximum supported video size is 500MB.");
+      return;
+    }
+
+    setVideoFileName(file.name);
+    setVideoFileSizeMb(Number(sizeMb.toFixed(2)));
+    setDraftGenerated(false);
+    setWorkflowError("");
+  };
+
+  const isValidUrl = (value: string) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "https:" || parsed.protocol === "http:";
+    } catch {
+      return false;
+    }
+  };
+
+  const canGenerateDraft =
+    sourceType === "pdf"
+      ? Boolean(pdfFileName)
+      : videoInputMode === "file"
+        ? Boolean(videoFileName)
+        : isValidUrl(videoSourceUrl.trim());
+
+  const handleVideoUrlChange = (event: ChangeEvent<HTMLInputElement>) => {
+    setVideoSourceUrl(event.target.value);
+    setDraftGenerated(false);
+    setWorkflowError("");
+  };
+
+  const generateDraftFromSource = () => {
+    let sourceName = "";
+    if (sourceType === "pdf") {
+      if (!pdfFileName) {
+        setWorkflowError("Upload a PDF first to generate draft content.");
+        return;
+      }
+      sourceName = pdfFileName;
+    } else if (videoInputMode === "file") {
+      if (!videoFileName) {
+        setWorkflowError("Upload a video file first to generate draft content.");
+        return;
+      }
+      sourceName = videoFileName;
+    } else {
+      const cleanedUrl = videoSourceUrl.trim();
+      if (!cleanedUrl) {
+        setWorkflowError("Paste a video URL first to generate draft content.");
+        return;
+      }
+      if (!isValidUrl(cleanedUrl)) {
+        setWorkflowError("Enter a valid video URL (http/https).");
+        return;
+      }
+      sourceName = cleanedUrl;
+    }
+
+    const generatedLessons: MicroLesson[] = [
+      {
+        id: 1,
+        title: "Camera Foundations",
+        description: "Understand camera parts, controls, and setup for beginners.",
+        durationMinutes: 4,
+      },
+      {
+        id: 2,
+        title: "ISO, Shutter, Aperture",
+        description: "Learn how exposure triangle settings interact in practical scenes.",
+        durationMinutes: 6,
+      },
+      {
+        id: 3,
+        title: "Composition Principles",
+        description: "Apply rule of thirds, framing, and visual hierarchy techniques.",
+        durationMinutes: 5,
+      },
+      {
+        id: 4,
+        title: "Lighting Essentials",
+        description: "Work with natural and artificial light for clean shots.",
+        durationMinutes: 7,
+      },
+    ];
+
+    const generatedQuestions: AssessmentQuestion[] = [
+      {
+        id: 1,
+        question: "Which setting primarily controls motion blur in photography?",
+        options: ["ISO", "Shutter speed", "White balance", "Focus mode"],
+        correctOptionIndex: 1,
+      },
+      {
+        id: 2,
+        question: "A lower f-number (e.g., f/1.8) usually creates:",
+        options: ["More depth of field", "Sharper background", "Shallow depth of field", "Higher noise"],
+        correctOptionIndex: 2,
+      },
+      {
+        id: 3,
+        question: "Which composition technique places key subjects along grid intersections?",
+        options: ["Leading lines", "Rule of thirds", "Negative space", "Symmetry"],
+        correctOptionIndex: 1,
+      },
+    ];
+
+    setMicroLessons(generatedLessons);
+    setAssessmentQuestions(generatedQuestions);
+    const normalizedTitle = sourceName.includes("://")
+      ? (() => {
+          try {
+            const parsed = new URL(sourceName);
+            const fromPath = parsed.pathname.split("/").filter(Boolean).pop();
+            return (fromPath || parsed.hostname).replace(/\.[^/.]+$/, "");
+          } catch {
+            return "Video Source";
+          }
+        })()
+      : sourceName.replace(/\.[^/.]+$/, "");
+    setCourseTitle(`${normalizedTitle} - Course`);
+    setAssessmentTitle(`${normalizedTitle} - Assessment`);
+    setDraftGenerated(true);
+    setCourseDirty(true);
+    setAssessmentDirty(true);
+    setWorkflowError("");
+  };
+
+  const addLesson = () => {
+    setMicroLessons((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        title: `New Micro-Lesson ${prev.length + 1}`,
+        description: "Add lesson description here.",
+        durationMinutes: 5,
+      },
+    ]);
+    setCourseDirty(true);
+  };
+
+  const updateLesson = (id: number, key: keyof MicroLesson, value: string | number) => {
+    setMicroLessons((prev) =>
+      prev.map((lesson) => (lesson.id === id ? { ...lesson, [key]: value } : lesson)),
+    );
+    setCourseDirty(true);
+  };
+
+  const moveLesson = (id: number, direction: "up" | "down") => {
+    setMicroLessons((prev) => {
+      const index = prev.findIndex((lesson) => lesson.id === id);
+      if (index < 0) return prev;
+      const nextIndex = direction === "up" ? index - 1 : index + 1;
+      if (nextIndex < 0 || nextIndex >= prev.length) return prev;
+      const updated = [...prev];
+      [updated[index], updated[nextIndex]] = [updated[nextIndex], updated[index]];
+      return updated;
+    });
+    setCourseDirty(true);
+  };
+
+  const removeLesson = (id: number) => {
+    setMicroLessons((prev) => prev.filter((lesson) => lesson.id !== id));
+    setCourseDirty(true);
+  };
+
+  const addQuestion = () => {
+    setAssessmentQuestions((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        question: "New question text",
+        options: ["Option A", "Option B", "Option C", "Option D"],
+        correctOptionIndex: 0,
+      },
+    ]);
+    setAssessmentDirty(true);
+  };
+
+  const updateQuestion = (id: number, value: string) => {
+    setAssessmentQuestions((prev) =>
+      prev.map((question) => (question.id === id ? { ...question, question: value } : question)),
+    );
+    setAssessmentDirty(true);
+  };
+
+  const updateOption = (id: number, index: 0 | 1 | 2 | 3, value: string) => {
+    setAssessmentQuestions((prev) =>
+      prev.map((question) => {
+        if (question.id !== id) return question;
+        const updatedOptions = [...question.options] as [string, string, string, string];
+        updatedOptions[index] = value;
+        return { ...question, options: updatedOptions };
+      }),
+    );
+    setAssessmentDirty(true);
+  };
+
+  const updateCorrectOption = (id: number, index: number) => {
+    setAssessmentQuestions((prev) =>
+      prev.map((question) =>
+        question.id === id ? { ...question, correctOptionIndex: index } : question,
+      ),
+    );
+    setAssessmentDirty(true);
+  };
+
+  const removeQuestion = (id: number) => {
+    setAssessmentQuestions((prev) => prev.filter((question) => question.id !== id));
+    setAssessmentDirty(true);
+  };
+
+  const publishCourse = () => {
+    if (!coursePublished) {
+      setCoursePublished(true);
+      setCourseDirty(false);
+      return;
+    }
+    if (courseDirty) {
+      setCourseVersion((prev) => prev + 1);
+      setCourseDirty(false);
+    }
+  };
+
+  const publishAssessment = () => {
+    if (!assessmentPublished) {
+      setAssessmentPublished(true);
+      setAssessmentDirty(false);
+      return;
+    }
+    if (assessmentDirty) {
+      setAssessmentVersion((prev) => prev + 1);
+      setAssessmentDirty(false);
+    }
+  };
+
+  const duplicateLibraryEntry = (entry: ContentLibraryEntry) => {
+    const duplicate: ContentLibraryEntry = {
+      ...entry,
+      id: `${entry.id}-${Date.now()}`,
+      title: `${entry.title} (Copy)`,
+      published: false,
+      createdAt: creationDate,
+    };
+    setDuplicateEntries((prev) => [duplicate, ...prev]);
+  };
+
+  const goNext = () => {
+    if (step === 1) {
+      if (!draftGenerated) {
+        setWorkflowError("Generate draft course and assessment from PDF before continuing.");
+        return;
+      }
+      setWorkflowError("");
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      if (microLessons.length === 0) {
+        setWorkflowError("At least one micro-lesson is required.");
+        return;
+      }
+      setWorkflowError("");
+      setStep(3);
+      return;
+    }
+
+    if (step === 3) {
+      if (assessmentQuestions.length === 0) {
+        setWorkflowError("At least one assessment question is required.");
+        return;
+      }
+      if (passThreshold < 50 || passThreshold > 100) {
+        setWorkflowError("Pass threshold must be between 50% and 100%.");
+        return;
+      }
+      setWorkflowError("");
+      setStep(4);
+      return;
+    }
+
+    if (step === 4) {
+      setWorkflowError("");
+      setStep(5);
+      return;
+    }
+
+    onClose();
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 p-3 sm:p-5">
+      <div className="mx-auto w-full max-w-7xl rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-200 px-4 py-4 sm:px-6">
+          <div className="grid grid-cols-1 items-center gap-3 lg:grid-cols-3">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={onClose}
+                className="rounded-md p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{heading}</h1>
+            </div>
+
+            <p className="text-center text-sm font-semibold text-slate-700">{stepLabels[step]}</p>
+
+            <div className="flex items-center justify-start gap-2 lg:justify-end">
+              {step > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setStep((prev) => (prev > 1 ? ((prev - 1) as BrdBuilderStep) : prev))}
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Back
+                </button>
+              )}
+              <button
+                className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-600"
+                onClick={goNext}
+              >
+                {continueLabel}
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-5 gap-2">
+            {Array.from({ length: totalSteps }, (_, index) => index + 1).map((i) => (
+              <div
+                key={i}
+                className="h-1 rounded-full"
+                style={{ backgroundColor: i <= step ? "#ea580b" : "#e2e8f0" }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-4 p-4 sm:p-6">
+          {workflowError && (
+            <div className="rounded-lg border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-medium text-orange-700">
+              {workflowError}
+            </div>
+          )}
+
+          {step === 1 && (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 bg-white p-5 xl:col-span-2">
+                <div className="mb-4">
+                  <h2 className="text-lg font-semibold text-slate-900">Source to Course + Assessment Generator</h2>
+                  <p className="text-sm text-slate-500">
+                    Choose one source type and upload one file. System generates draft micro-lessons and a draft assessment. Nothing is auto-published.
+                  </p>
+                </div>
+
+                <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceType("pdf");
+                      setWorkflowError("");
+                    }}
+                    className="rounded-xl border px-4 py-3 text-left transition"
+                    style={{
+                      borderColor: sourceType === "pdf" ? "#ea580b" : "#e2e8f0",
+                      backgroundColor: sourceType === "pdf" ? "#fff7ed" : "#ffffff",
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-[#ea580b]" />
+                      <p className="text-sm font-semibold text-slate-800">PDF Upload</p>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">One PDF file • Max 20MB</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSourceType("video");
+                      setVideoInputMode("file");
+                      setWorkflowError("");
+                    }}
+                    className="rounded-xl border px-4 py-3 text-left transition"
+                    style={{
+                      borderColor: sourceType === "video" ? "#ea580b" : "#e2e8f0",
+                      backgroundColor: sourceType === "video" ? "#fff7ed" : "#ffffff",
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <PlayCircle className="h-4 w-4 text-[#ea580b]" />
+                      <p className="text-sm font-semibold text-slate-800">Video Upload</p>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">One video file • Max 500MB</p>
+                  </button>
+                </div>
+
+                {sourceType === "video" && (
+                  <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setVideoInputMode("file")}
+                      className="rounded-lg border px-3 py-2 text-sm font-semibold transition"
+                      style={{
+                        borderColor: videoInputMode === "file" ? "#ea580b" : "#e2e8f0",
+                        backgroundColor: videoInputMode === "file" ? "#fff7ed" : "#ffffff",
+                        color: videoInputMode === "file" ? "#ea580b" : "#475569",
+                      }}
+                    >
+                      Upload Video File
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVideoInputMode("url")}
+                      className="rounded-lg border px-3 py-2 text-sm font-semibold transition"
+                      style={{
+                        borderColor: videoInputMode === "url" ? "#ea580b" : "#e2e8f0",
+                        backgroundColor: videoInputMode === "url" ? "#fff7ed" : "#ffffff",
+                        color: videoInputMode === "url" ? "#ea580b" : "#475569",
+                      }}
+                    >
+                      Use Video URL
+                    </button>
+                  </div>
+                )}
+
+                {sourceType === "video" && videoInputMode === "url" ? (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Video URL
+                    </label>
+                    <input
+                      type="url"
+                      value={videoSourceUrl}
+                      onChange={handleVideoUrlChange}
+                      placeholder="https://example.com/video.mp4 or video page URL"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                    />
+                  </div>
+                ) : (
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-sm font-semibold text-slate-600 transition hover:border-orange-300 hover:bg-orange-50/40">
+                    <FileUp className="h-5 w-5 text-[#ea580b]" />
+                    {sourceType === "pdf" ? "Upload Source PDF" : "Upload Source Video"}
+                    <input
+                      type="file"
+                      accept={sourceType === "pdf" ? ".pdf,application/pdf" : "video/*,.mp4,.mov,.mkv,.webm"}
+                      className="hidden"
+                      onChange={sourceType === "pdf" ? handlePdfUpload : handleVideoUpload}
+                    />
+                  </label>
+                )}
+
+                {activeSourceName && (
+                  <div className="mt-4 rounded-lg border border-slate-200 bg-white px-4 py-3">
+                    <p className="text-sm font-semibold text-slate-800">{activeSourceName}</p>
+                    <p className="text-xs text-slate-500">{activeSourceMeta}</p>
+                  </div>
+                )}
+
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={generateDraftFromSource}
+                    className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition ${
+                      canGenerateDraft
+                        ? "bg-[#38BDF8] hover:bg-[#0EA5E9]"
+                        : "bg-orange-500 hover:bg-orange-600"
+                    }`}
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    Generate Draft
+                  </button>
+                  <span className="text-xs font-semibold text-slate-500">
+                    Supported sources: PDF (20MB), Video file (500MB), or Video URL • Choose one source type
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <h3 className="text-base font-semibold text-slate-900">Draft Summary</h3>
+                <div className="mt-3 space-y-2 text-sm text-slate-600">
+                  <p className="flex items-center gap-2">
+                    {draftGenerated ? (
+                      <CheckCircle2 className="h-4 w-4 text-[#ea580b]" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-slate-400" />
+                    )}
+                    Course draft generated
+                  </p>
+                  <p className="flex items-center gap-2">
+                    {draftGenerated ? (
+                      <CheckCircle2 className="h-4 w-4 text-[#ea580b]" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-slate-400" />
+                    )}
+                    Assessment draft generated
+                  </p>
+                  <p>Micro-lessons: <span className="font-semibold text-slate-800">{microLessons.length}</span></p>
+                  <p>Questions: <span className="font-semibold text-slate-800">{assessmentQuestions.length}</span></p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <h2 className="text-lg font-semibold text-slate-900">Course Review & Edit</h2>
+                <p className="text-sm text-slate-500">
+                  Edit title/description, topic tags, and all generated micro-lessons before publish.
+                </p>
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <input
+                    value={courseTitle}
+                    onChange={(e) => {
+                      setCourseTitle(e.target.value);
+                      setCourseDirty(true);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                    placeholder="Course title"
+                  />
+                  <input
+                    value={topicTag}
+                    onChange={(e) => {
+                      setTopicTag(e.target.value);
+                      setCourseDirty(true);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                    placeholder="Topic tag"
+                  />
+                  <input
+                    value={roleTag}
+                    onChange={(e) => {
+                      setRoleTag(e.target.value);
+                      setCourseDirty(true);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                    placeholder="Role category"
+                  />
+                  <textarea
+                    value={courseDescription}
+                    onChange={(e) => {
+                      setCourseDescription(e.target.value);
+                      setCourseDirty(true);
+                    }}
+                    rows={2}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                    placeholder="Course description"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-slate-900">Micro-Lessons (3 to 7 min)</h3>
+                  <button
+                    type="button"
+                    onClick={addLesson}
+                    className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm font-semibold text-[#ea580b]"
+                  >
+                    Add Lesson
+                  </button>
+                </div>
+                <div className="space-y-3">
+                  {microLessons.map((lesson, index) => (
+                    <div key={lesson.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Lesson {index + 1}</p>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => moveLesson(lesson.id, "up")}
+                            className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveLesson(lesson.id, "down")}
+                            className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeLesson(lesson.id)}
+                            className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_120px]">
+                        <input
+                          value={lesson.title}
+                          onChange={(e) => updateLesson(lesson.id, "title", e.target.value)}
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                        />
+                        <input
+                          type="number"
+                          min={3}
+                          max={7}
+                          value={lesson.durationMinutes}
+                          onChange={(e) =>
+                            updateLesson(
+                              lesson.id,
+                              "durationMinutes",
+                              Math.max(3, Math.min(7, Number(e.target.value) || 3)),
+                            )
+                          }
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                        />
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={lesson.description}
+                        onChange={(e) => updateLesson(lesson.id, "description", e.target.value)}
+                        className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <h2 className="text-lg font-semibold text-slate-900">Assessment Review & Pass Threshold</h2>
+                <p className="text-sm text-slate-500">
+                  Edit generated questions, set correct answers, and configure threshold and certificate rules.
+                </p>
+
+                <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <input
+                    value={assessmentTitle}
+                    onChange={(e) => {
+                      setAssessmentTitle(e.target.value);
+                      setAssessmentDirty(true);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                    placeholder="Assessment title"
+                  />
+                  <div className="grid grid-cols-[1fr_80px] gap-2">
+                    <input
+                      type="range"
+                      min={50}
+                      max={100}
+                      value={passThreshold}
+                      onChange={(e) => {
+                        setPassThreshold(Number(e.target.value));
+                        setAssessmentDirty(true);
+                      }}
+                      className="accent-[#ea580b]"
+                    />
+                    <input
+                      type="number"
+                      min={50}
+                      max={100}
+                      value={passThreshold}
+                      onChange={(e) => {
+                        const value = Math.max(50, Math.min(100, Number(e.target.value) || 70));
+                        setPassThreshold(value);
+                        setAssessmentDirty(true);
+                      }}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-4">
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="radio"
+                      checked={isAssessmentMandatory}
+                      onChange={() => {
+                        setIsAssessmentMandatory(true);
+                        setAssessmentDirty(true);
+                      }}
+                      className="accent-[#ea580b]"
+                    />
+                    Mandatory
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="radio"
+                      checked={!isAssessmentMandatory}
+                      onChange={() => {
+                        setIsAssessmentMandatory(false);
+                        setAssessmentDirty(true);
+                      }}
+                      className="accent-[#ea580b]"
+                    />
+                    Optional
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={certificateOnPass}
+                      onChange={(e) => {
+                        setCertificateOnPass(e.target.checked);
+                        setAssessmentDirty(true);
+                      }}
+                      className="accent-[#ea580b]"
+                    />
+                    Generate certificate on pass
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-semibold text-slate-900">Question Editor</h3>
+                  <button
+                    type="button"
+                    onClick={addQuestion}
+                    className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm font-semibold text-[#ea580b]"
+                  >
+                    Add Question
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {assessmentQuestions.map((question, questionIndex) => (
+                    <div key={question.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Question {questionIndex + 1}</p>
+                        <button
+                          type="button"
+                          onClick={() => removeQuestion(question.id)}
+                          className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={question.question}
+                        onChange={(e) => updateQuestion(question.id, e.target.value)}
+                        className="mb-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none ring-[#ea580b] focus:ring-2"
+                      />
+                      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                        {question.options.map((option, optionIndex) => (
+                          <div key={`${question.id}-${optionIndex}`} className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              checked={question.correctOptionIndex === optionIndex}
+                              onChange={() => updateCorrectOption(question.id, optionIndex)}
+                              className="accent-[#ea580b]"
+                            />
+                            <input
+                              value={option}
+                              onChange={(e) =>
+                                updateOption(question.id, optionIndex as 0 | 1 | 2 | 3, e.target.value)
+                              }
+                              className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 4 && (
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="mb-3 flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-[#ea580b]" />
+                  <h3 className="text-base font-semibold text-slate-900">Course Publishing</h3>
+                </div>
+                <p className="text-sm text-slate-600">
+                  Publish and unpublish course independently. Unpublish removes visibility but preserves learner completion records.
+                </p>
+                <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                  <p>Status: <span className="font-semibold text-slate-900">{coursePublished ? "Published" : "Unpublished"}</span></p>
+                  <p>Version: <span className="font-semibold text-slate-900">v{courseVersion}</span></p>
+                  <p>Completion records retained: <span className="font-semibold text-slate-900">Yes</span></p>
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={publishCourse}
+                    className="rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600"
+                  >
+                    {coursePublished && courseDirty ? "Republish New Version" : "Publish Course"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCoursePublished(false)}
+                    className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Unpublish
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="mb-3 flex items-center gap-2">
+                  <ClipboardCheck className="h-5 w-5 text-[#ea580b]" />
+                  <h3 className="text-base font-semibold text-slate-900">Assessment Publishing</h3>
+                </div>
+                <p className="text-sm text-slate-600">
+                  Publish and unpublish assessment independently. Updated threshold applies to future attempts only.
+                </p>
+                <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                  <p>Status: <span className="font-semibold text-slate-900">{assessmentPublished ? "Published" : "Unpublished"}</span></p>
+                  <p>Version: <span className="font-semibold text-slate-900">v{assessmentVersion}</span></p>
+                  <p>Pass threshold: <span className="font-semibold text-slate-900">{passThreshold}%</span></p>
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={publishAssessment}
+                    className="rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600"
+                  >
+                    {assessmentPublished && assessmentDirty ? "Republish New Version" : "Publish Assessment"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAssessmentPublished(false)}
+                    className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Unpublish
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 5 && (
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Files className="h-5 w-5 text-[#ea580b]" />
+                  <h3 className="text-lg font-semibold text-slate-900">Content Library</h3>
+                </div>
+                <p className="text-xs font-semibold text-slate-500">Instance-authored courses and assessments only</p>
+              </div>
+
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="min-w-full divide-y divide-slate-200 text-sm">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-700">Title</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-700">Type</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-700">Created</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-700">Published</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-700">Completion Rate</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-700">Average Score</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-700">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 bg-white">
+                    {libraryEntries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td className="px-3 py-2 font-medium text-slate-800">{entry.title}</td>
+                        <td className="px-3 py-2 text-slate-600">{entry.type}</td>
+                        <td className="px-3 py-2 text-slate-600">{entry.createdAt}</td>
+                        <td className="px-3 py-2">
+                          <span className={`rounded-full px-2 py-1 text-xs font-semibold ${entry.published ? "bg-orange-100 text-orange-700" : "bg-slate-100 text-slate-600"}`}>
+                            {entry.published ? "Published" : "Draft"}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">{entry.completionRate}%</td>
+                        <td className="px-3 py-2 text-slate-600">
+                          {entry.type === "Assessment" ? `${entry.averageScore ?? 0}%` : "-"}
+                        </td>
+                        <td className="px-3 py-2">
+                          <button
+                            type="button"
+                            onClick={() => duplicateLibraryEntry(entry)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            Duplicate
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function CoursesPage() {
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("latest");
+  const [category, setCategory] = useState("all");
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedContentType, setSelectedContentType] = useState<string>("learning-path");
+  const [isCreateBuilderOpen, setIsCreateBuilderOpen] = useState(false);
+
+  const sorted = useMemo(() => {
+    const searchTerm = search.trim().toLowerCase();
+
+    const filtered = courses.filter((c) => {
+      const matchSearch = searchTerm ? c.title.toLowerCase().includes(searchTerm) : true;
+      const matchCategory = category === "all" || c.category.toLowerCase() === category.toLowerCase();
+      return matchSearch && matchCategory;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sort === "price-asc") return parseFloat(a.price.slice(1)) - parseFloat(b.price.slice(1));
+      if (sort === "price-desc") return parseFloat(b.price.slice(1)) - parseFloat(a.price.slice(1));
+      if (sort === "rating") return b.rating - a.rating;
+      return a.id - b.id;
+    });
+  }, [search, sort, category]);
+
+  if (isCreateBuilderOpen) {
+    return (
+      <BrdCourseBuilder
+        selectedType={selectedContentType}
+        onClose={() => setIsCreateBuilderOpen(false)}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-8">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Courses</h1>
+          <button
+            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white transition"
+            style={{ backgroundColor: "#ea580b" }}
+            onClick={() => {
+              setSelectedContentType("learning-path");
+              setIsCreateModalOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Add Content
+          </button>
+        </div>
+
+        <div className="mb-7 flex flex-wrap items-center gap-3">
+          <div className="relative w-full max-w-xs sm:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search in your courses..."
+              className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 outline-none ring-[#ea580b] transition focus:ring-2"
+            />
+          </div>
+
+          <div className="flex-1" />
+
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] transition focus:ring-2"
+          >
+            <option value="latest">Sort by Latest</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
+            <option value="rating">Top Rated</option>
+          </select>
+
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] transition focus:ring-2"
+          >
+            <option value="all">All Category</option>
+            <option value="developments">Developments</option>
+            <option value="design">Design</option>
+            <option value="marketing">Marketing</option>
+            <option value="data science">Data Science</option>
+          </select>
+        </div>
+
+        <section className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+          {sorted.map((course) => (
+            <CourseCard key={course.id} course={course} />
+          ))}
+          {sorted.length === 0 && (
+            <div className="col-span-full py-16 text-center text-sm text-slate-400">
+              No courses found matching your criteria.
+            </div>
+          )}
+        </section>
+
+        <p className="mt-8 text-center text-xs text-slate-400">
+          Showing {sorted.length} of {courses.length} courses
+        </p>
+      </main>
+
+      {isCreateModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4 py-8 backdrop-blur-[2px]"
+          onClick={() => setIsCreateModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-5 flex items-start justify-between">
+              <h2 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Create new content</h2>
+              <button
+                className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                onClick={() => setIsCreateModalOpen(false)}
+                aria-label="Close modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {contentOptions.map((option) => {
+                const Icon = option.icon;
+                const isSelected = selectedContentType === option.id;
+
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setSelectedContentType(option.id)}
+                    className="rounded-xl border p-4 text-left transition hover:shadow-sm"
+                    style={{
+                      borderColor: isSelected ? "#ea580b" : "#e2e8f0",
+                      backgroundColor: isSelected ? "#fff7ed" : "#f8fafc",
+                    }}
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md"
+                          style={{ backgroundColor: option.iconBg, color: option.iconColor }}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <span className="text-base font-semibold text-slate-800">{option.title}</span>
+                      </div>
+
+                      {option.aiPowered && (
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-700">
+                          <Sparkles className="h-3.5 w-3.5" style={{ color: "#ea580b" }} />
+                          Ai Powered
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-sm leading-relaxed text-slate-500">{option.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                className="rounded-lg px-5 py-2.5 text-sm font-semibold text-white transition"
+                style={{ backgroundColor: "#ea580b" }}
+                onClick={() => {
+                  setIsCreateModalOpen(false);
+                  setIsCreateBuilderOpen(true);
+                }}
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

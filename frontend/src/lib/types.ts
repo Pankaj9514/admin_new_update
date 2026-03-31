@@ -58,8 +58,13 @@ export interface DashboardStats {
     activeUsers: number;
     pendingUsers: number;
     inactiveUsers: number;
+    totalCategories?: number;
+    totalUseCases?: number;
+    totalCourses?: number;
+    totalAssessments?: number;
     newUsersThisMonth: number;
     newUsersLastMonth: number;
+    newUsersThisWeek?: number;
     userGrowthPercent: number;
     usersByDay: { name: string; value: number }[];
     resumeUploadsToday: number;
@@ -67,6 +72,22 @@ export interface DashboardStats {
     resumeUploadsLast30Days: number;
     resumeUploadsByDay: { name: string; value: number }[];
     usersByStatus: { name: string; value: number; color: string }[];
+    activitySummary?: {
+        enrollments: number;
+        submissions: number;
+        courseUpdates: number;
+    };
+    recentActivity?: Array<{
+        id: string;
+        type: "users";
+        actor: string;
+        email: string;
+        gender?: string;
+        activityTitle?: string;
+        activityDetail?: string;
+        createdAt?: string;
+        avatarSeed?: string;
+    }>;
 }
 
 export interface AuthUser {

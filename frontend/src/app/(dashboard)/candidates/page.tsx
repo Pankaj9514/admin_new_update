@@ -69,6 +69,7 @@ import {
   FileSpreadsheet,
   FileText,
   QrCode,
+  Link2,
   Copy,
   ExternalLink,
   RotateCw,
@@ -83,8 +84,9 @@ import BulkResumeUpload from '@/components/admin/BulkResumeUpload';
 import { useToast } from '@/hooks/use-toast';
 import { Badge } from '@/components/ui/badge';
 
-type StatusFilter = 'all' | 'active' | 'inactive' | 'pending';
+type StatusFilter = 'all' | 'active' | 'inactive' | 'pending' | 'invited';
 type DateFilter = 'all' | 'today' | 'week' | 'month' | 'year';
+type CandidateStatus = 'active' | 'inactive' | 'pending' | 'invited';
 
 export default function CandidateManagementPage() {
   const router = useRouter();
@@ -105,7 +107,7 @@ export default function CandidateManagementPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<User | null>(null);
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
-  const [bulkStatusUpdate, setBulkStatusUpdate] = useState<string | null>(null);
+  const [bulkStatusUpdate, setBulkStatusUpdate] = useState<CandidateStatus | null>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [qrCandidate, setQrCandidate] = useState<User | null>(null);
@@ -197,7 +199,7 @@ export default function CandidateManagementPage() {
       'State': candidate.state || '',
       'Country': candidate.country || '',
       'Zip Code': candidate.zip_code || '',
-      'Status': candidate.status || "active" || '',
+          'Status': candidate.status || 'active',
       'Created At': new Date(candidate.created_at).toLocaleDateString(),
     }));
   };
@@ -292,7 +294,7 @@ export default function CandidateManagementPage() {
         'State': candidate.state || '',
         'Country': candidate.country || '',
         'Zip Code': candidate.zip_code || '',
-        'Status': candidate.status || "active" || '',
+      'Status': candidate.status || 'active',
         'Created At': new Date(candidate.created_at).toLocaleDateString(),
       }));
 
@@ -343,7 +345,7 @@ export default function CandidateManagementPage() {
         'State': candidate.state || '',
         'Country': candidate.country || '',
         'Zip Code': candidate.zip_code || '',
-        'Status': candidate.status || "active" || '',
+        'Status': candidate.status || 'active',
         'Created At': new Date(candidate.created_at).toLocaleDateString(),
       }));
 
@@ -393,7 +395,7 @@ export default function CandidateManagementPage() {
           country: u.country || '',
           zip_code: u.zip_code || '',
           user_type: 'candidate' as UserType,
-          status: (u.status || 'active') as 'active' | 'inactive' | 'pending',
+          status: (u.status || 'active') as CandidateStatus,
           metadata: (raw.metadata || raw.metadata_fields) as Record<string, unknown> | undefined,
           created_at: u.created_at,
         };
@@ -547,16 +549,35 @@ export default function CandidateManagementPage() {
 
   const hasActiveFilters = search || statusFilter !== 'all' || dateFilter !== 'all';
 
-  const statusColors: Record<string, string> = {
+  const statusColors: Record<CandidateStatus, string> = {
     active: 'bg-success text-success-foreground',
     pending: 'bg-warning text-warning-foreground',
     inactive: 'bg-destructive/80 text-destructive-foreground',
+    invited: 'bg-primary text-primary-foreground',
   };
 
-  const statusIcons: Record<string, React.ReactNode> = {
+  const statusIcons: Record<CandidateStatus, React.ReactNode> = {
     active: <UserCheck className="w-3 h-3" />,
     pending: <Clock className="w-3 h-3" />,
     inactive: <UserX className="w-3 h-3" />,
+    invited: <Link2 className="w-3 h-3" />,
+  };
+
+  const getCandidateStatus = (value?: string): CandidateStatus => {
+    if (value === 'active' || value === 'inactive' || value === 'pending' || value === 'invited') {
+      return value;
+    }
+    return 'active';
+  };
+
+  const getStatusLabel = (value?: string) => {
+    const status = getCandidateStatus(value);
+    return status.charAt(0).toUpperCase() + status.slice(1);
+  };
+
+  const getCandidateName = (candidate: User) => {
+    const fullName = `${candidate.first_name || ''} ${candidate.last_name || ''}`.trim();
+    return fullName || candidate.email;
   };
 
   return (
@@ -644,14 +665,14 @@ export default function CandidateManagementPage() {
         </Card>
         <Card className="border-border">
           <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-warning/10">
-              <Clock className="w-5 h-5 text-warning" />
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Link2 className="w-5 h-5 text-primary" />
             </div>
             <div>
               <p className="text-2xl font-bold text-foreground">
-                {candidates.filter(c => c.status === 'pending').length}
+                {candidates.filter(c => c.status === 'invited').length}
               </p>
-              <p className="text-xs text-muted-foreground">Pending</p>
+              <p className="text-xs text-muted-foreground">Invited</p>
             </div>
           </CardContent>
         </Card>
@@ -696,6 +717,7 @@ export default function CandidateManagementPage() {
                 <SelectContent className="bg-popover z-50">
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="invited">Invited</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="inactive">Inactive</SelectItem>
                 </SelectContent>
@@ -747,6 +769,10 @@ export default function CandidateManagementPage() {
                     <DropdownMenuItem onClick={() => setBulkStatusUpdate('active')}>
                       <UserCheck className="w-4 h-4 mr-2 text-success" />
                       Set Active
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setBulkStatusUpdate('invited')}>
+                      <Link2 className="w-4 h-4 mr-2 text-primary" />
+                      Set Invited
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setBulkStatusUpdate('pending')}>
                       <Clock className="w-4 h-4 mr-2 text-warning" />
@@ -829,7 +855,7 @@ export default function CandidateManagementPage() {
                       </TableCell>
                       <TableCell>
                         <span className="font-medium text-foreground">
-                          {candidate.first_name} {candidate.last_name}
+                          {getCandidateName(candidate)}
                         </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground">{candidate.email}</TableCell>
@@ -865,11 +891,11 @@ export default function CandidateManagementPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className={`gap-1.5 ${statusColors[(candidate.status || "active") as keyof typeof statusColors]} hover:opacity-80`}
+                              className={`gap-1.5 ${statusColors[getCandidateStatus(candidate.status)]} hover:opacity-80`}
                               disabled={saving}
                             >
-                              {statusIcons[candidate.status || "active"]}
-                              {candidate.status || "active".charAt(0).toUpperCase() + candidate.status || "active".slice(1)}
+                              {statusIcons[getCandidateStatus(candidate.status)]}
+                              {getStatusLabel(candidate.status)}
                               <ChevronDown className="w-3 h-3" />
                             </Button>
                           </DropdownMenuTrigger>
@@ -877,6 +903,10 @@ export default function CandidateManagementPage() {
                             <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'active')}>
                               <UserCheck className="w-4 h-4 mr-2 text-success" />
                               Active
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'invited')}>
+                              <Link2 className="w-4 h-4 mr-2 text-primary" />
+                              Invited
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'pending')}>
                               <Clock className="w-4 h-4 mr-2 text-warning" />

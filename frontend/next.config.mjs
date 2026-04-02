@@ -1,6 +1,13 @@
+import { dirname } from "path";
+import { fileURLToPath } from "url";
+
+const rootDir = dirname(fileURLToPath(import.meta.url));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-    // If we need any Next.js specific config, add here
+    turbopack: {
+        root: rootDir,
+    },
 };
 
 export default nextConfig;

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useMemo, useState } from "react";
+import { type ChangeEvent, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Copy,
@@ -12,6 +12,8 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { createAssessmentRecord, fetchAssessmentRecords } from "@/lib/database";
+import type { AssessmentContent } from "@/lib/types";
 
 type AssessmentStatus = "Draft" | "Published" | "Unpublished";
 
@@ -38,34 +40,44 @@ type AssessmentQuestion = {
 
 type BuilderStep = 1 | 2 | 3 | 4 | 5;
 
-const seedAssessments: AssessmentRecord[] = [
-  {
-    id: 1,
-    title: "Foundations of Photography Assessment v1",
-    createdAt: "Mar 19, 2026",
-    status: "Published",
-    completionRate: 44,
-    averageScore: 73,
-    version: 1,
-    questionCount: 10,
-    passThreshold: 70,
-    mandatory: true,
-    certificateOnPass: false,
-  },
-  {
-    id: 2,
-    title: "Media Basics Assessment v2",
-    createdAt: "Mar 26, 2026",
-    status: "Unpublished",
-    completionRate: 38,
-    averageScore: 76,
-    version: 2,
-    questionCount: 12,
-    passThreshold: 75,
-    mandatory: false,
-    certificateOnPass: true,
-  },
-];
+const toUiStatus = (status?: string): AssessmentStatus => {
+  if (status === "published") return "Published";
+  if (status === "unpublished") return "Unpublished";
+  return "Draft";
+};
+
+const toApiStatus = (status: AssessmentStatus): "draft" | "published" | "unpublished" => {
+  if (status === "Published") return "published";
+  if (status === "Unpublished") return "unpublished";
+  return "draft";
+};
+
+const formatDate = (isoDate?: string) =>
+  isoDate
+    ? new Date(isoDate).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : new Date().toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+
+const mapAssessment = (record: AssessmentContent): AssessmentRecord => ({
+  id: record.id,
+  title: record.title || "Untitled Assessment",
+  createdAt: formatDate(record.created_at),
+  status: toUiStatus(record.status),
+  completionRate: Number(record.completion_rate || 0),
+  averageScore: Number(record.average_score || 0),
+  version: Number(record.version || 1),
+  questionCount: Number(record.question_count || (record.questions?.length || 0)),
+  passThreshold: Number(record.pass_threshold || 70),
+  mandatory: Boolean(record.mandatory),
+  certificateOnPass: Boolean(record.certificate_on_pass),
+});
 
 function statusChip(status: AssessmentStatus) {
   if (status === "Published") {
@@ -84,7 +96,7 @@ function AssessmentBuilder({
 }: {
   existingAssessments: AssessmentRecord[];
   onClose: () => void;
-  onSave: (record: AssessmentRecord) => void;
+  onSave: (record: AssessmentRecord) => Promise<void> | void;
 }) {
   const [step, setStep] = useState<BuilderStep>(1);
   const [error, setError] = useState("");
@@ -276,7 +288,7 @@ function AssessmentBuilder({
     ]);
   };
 
-  const goNext = () => {
+  const goNext = async () => {
     if (step === 1) {
       if (!draftGenerated) {
         setError("Generate draft questions from PDF before continuing.");
@@ -312,8 +324,13 @@ function AssessmentBuilder({
       return;
     }
 
-    onSave(currentRecord);
-    onClose();
+    try {
+      await onSave(currentRecord);
+      onClose();
+    } catch (saveError) {
+      console.error("Failed to save assessment", saveError);
+      setError("Failed to save assessment to backend. Please try again.");
+    }
   };
 
   return (
@@ -395,7 +412,9 @@ function AssessmentBuilder({
                 <button
                   type="button"
                   onClick={generateDraft}
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600"
+                  className={`mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition ${
+                    pdfFileName ? "bg-[#38BDF8] hover:bg-[#0EA5E9]" : "bg-orange-500 hover:bg-orange-600"
+                  }`}
                 >
                   <Sparkles className="h-4 w-4" />
                   Generate Draft
@@ -668,7 +687,27 @@ export default function AssessmentsPage() {
   const [sort, setSort] = useState("latest");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
-  const [assessments, setAssessments] = useState<AssessmentRecord[]>(seedAssessments);
+  const [assessments, setAssessments] = useState<AssessmentRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  const loadAssessments = async () => {
+    setLoading(true);
+    try {
+      const records = await fetchAssessmentRecords();
+      setAssessments(records.map(mapAssessment));
+      setLoadError("");
+    } catch (error) {
+      console.error("Failed to fetch assessments", error);
+      setLoadError("Unable to load assessments from backend.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAssessments();
+  }, []);
 
   const filteredAssessments = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -709,15 +748,21 @@ export default function AssessmentsPage() {
       <AssessmentBuilder
         existingAssessments={assessments}
         onClose={() => setIsBuilderOpen(false)}
-        onSave={(record) =>
-          setAssessments((prev) => [
-            {
-              ...record,
-              id: Date.now(),
-            },
-            ...prev,
-          ])
-        }
+        onSave={async (record) => {
+          const normalizedTitle = record.title.replace(/\sv\d+$/i, "").trim() || "Generated Assessment";
+          await createAssessmentRecord({
+            title: normalizedTitle,
+            status: toApiStatus(record.status),
+            version: record.version,
+            question_count: record.questionCount,
+            pass_threshold: record.passThreshold,
+            mandatory: record.mandatory,
+            certificate_on_pass: record.certificateOnPass,
+            completion_rate: record.completionRate,
+            average_score: record.averageScore,
+          });
+          await loadAssessments();
+        }}
       />
     );
   }
@@ -808,7 +853,11 @@ export default function AssessmentsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
-              {filteredAssessments.map((assessment) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-3 py-8 text-center text-slate-500">Loading assessments...</td>
+                </tr>
+              ) : filteredAssessments.map((assessment) => (
                 <tr key={assessment.id}>
                   <td className="px-3 py-3 font-medium text-slate-800">{assessment.title}</td>
                   <td className="px-3 py-3">
@@ -827,9 +876,18 @@ export default function AssessmentsPage() {
                   <td className="px-3 py-3 text-slate-600">v{assessment.version}</td>
                 </tr>
               ))}
+              {!loading && filteredAssessments.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-3 py-8 text-center text-slate-500">No assessments found.</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
+
+        {loadError && (
+          <p className="mt-3 text-xs font-medium text-red-600">{loadError}</p>
+        )}
 
         <p className="mt-4 text-xs text-slate-500">
           Assessment results shown here are for instance-authored assessments only.

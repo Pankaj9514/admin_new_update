@@ -18,22 +18,17 @@ import {
     Mail,
     Phone,
     MapPin,
-    Calendar,
     Clock,
     FileText,
     Download,
     Eye,
     QrCode,
-    ExternalLink,
     RotateCw,
     Pencil,
     Trash2,
     UserCheck,
-    UserX,
     Loader2,
     Copy,
-    Briefcase,
-    Target,
     GraduationCap,
     Camera
 } from 'lucide-react';
@@ -47,7 +42,10 @@ import {
     uploadUserProfilePhoto,
     User as UserType
 } from '@/lib/database';
+import { getApiBase } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -58,6 +56,14 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function CandidateProfilePage() {
     const params = useParams();
@@ -68,7 +74,57 @@ export default function CandidateProfilePage() {
     const [candidate, setCandidate] = useState<UserType | null>(null);
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
+    const [resumeActionLoading, setResumeActionLoading] = useState(false);
     const [deleteConfirm, setDeleteConfirm] = useState(false);
+    const [editDialogOpen, setEditDialogOpen] = useState(false);
+    const [editForm, setEditForm] = useState({
+        first_name: '',
+        last_name: '',
+        email: '',
+        phone: '',
+        city: '',
+        country: '',
+    });
+
+    const normalizeStatus = (value?: string) => {
+        if (value === 'pending') return 'in_progress';
+        if (value === 'inactive') return 'expired';
+        if (value === 'activated') return 'active';
+        if (value === 'invited' || value === 'in_progress' || value === 'active' || value === 'expired') {
+            return value;
+        }
+        return 'invited';
+    };
+
+    const statusLabel = (value?: string) => {
+        const normalized = normalizeStatus(value);
+        return normalized === 'in_progress'
+            ? 'In Progress'
+            : normalized.charAt(0).toUpperCase() + normalized.slice(1);
+    };
+
+    const formatDateTime = (value?: string | null) => {
+        if (!value) return 'N/A';
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return value;
+        return parsed.toLocaleString();
+    };
+
+    const learningStatusLabel = (value?: string | null) => {
+        const normalized = String(value || '').trim().toLowerCase();
+        if (normalized === 'in_progress') return 'In Progress';
+        if (normalized === 'not_started') return 'Not Started';
+        if (normalized === 'completed') return 'Completed';
+        return normalized ? normalized.charAt(0).toUpperCase() + normalized.slice(1) : 'Unknown';
+    };
+
+    const learningStatusClass = (value?: string | null) => {
+        const normalized = String(value || '').trim().toLowerCase();
+        if (normalized === 'completed') return 'bg-success/10 text-success border-success/20';
+        if (normalized === 'in_progress') return 'bg-warning/10 text-warning border-warning/20';
+        if (normalized === 'not_started') return 'bg-muted text-muted-foreground border-border';
+        return 'bg-muted text-muted-foreground border-border';
+    };
 
     useEffect(() => {
         async function loadCandidate() {
@@ -79,7 +135,7 @@ export default function CandidateProfilePage() {
                 // Quietly redirect if candidate not found, toast will show the error
                 toast({
                     title: 'Profile Unavailable',
-                    description: 'The requested candidate profile could not be found.',
+                    description: 'The requested student profile could not be found.',
                     variant: 'destructive',
                 });
                 router.push('/candidates');
@@ -93,18 +149,19 @@ export default function CandidateProfilePage() {
     const handleStatusToggle = async () => {
         if (!candidate) return;
         setActionLoading(true);
-        const newStatus = candidate.status === 'active' ? 'inactive' : 'active';
+        const current = normalizeStatus(candidate.status);
+        const newStatus = current === 'active' ? 'in_progress' : 'active';
         try {
             await updateUser(candidate.id, { status: newStatus });
             setCandidate({ ...candidate, status: newStatus });
             toast({
                 title: 'Status Updated',
-                description: `Candidate status set to ${newStatus}.`,
+                description: `Student status set to ${statusLabel(newStatus)}.`,
             });
         } catch (error) {
             toast({
                 title: 'Error',
-                description: 'Failed to update candidate status.',
+                description: 'Failed to update student status.',
                 variant: 'destructive',
             });
         } finally {
@@ -174,7 +231,7 @@ export default function CandidateProfilePage() {
             });
             toast({
                 title: 'Login Reset',
-                description: 'Candidate login access has been cleared.',
+                description: 'Student login access has been cleared.',
             });
         } catch (error) {
             toast({
@@ -194,17 +251,74 @@ export default function CandidateProfilePage() {
             await deleteUser(candidate.id);
             toast({
                 title: 'Success',
-                description: 'Candidate deleted successfully.',
+                description: 'Student deleted successfully.',
             });
             router.push('/candidates');
         } catch (error) {
             toast({
                 title: 'Error',
-                description: 'Failed to delete candidate.',
+                description: 'Failed to delete student.',
                 variant: 'destructive',
             });
             setActionLoading(false);
             setDeleteConfirm(false);
+        }
+    };
+
+    const openEditDialog = () => {
+        if (!candidate) return;
+        setEditForm({
+            first_name: candidate.first_name || '',
+            last_name: candidate.last_name || '',
+            email: candidate.email || '',
+            phone: candidate.phone || '',
+            city: candidate.city || '',
+            country: candidate.country || '',
+        });
+        setEditDialogOpen(true);
+    };
+
+    const handleSaveDetails = async () => {
+        if (!candidate) return;
+
+        const payload = {
+            first_name: editForm.first_name.trim(),
+            last_name: editForm.last_name.trim(),
+            email: editForm.email.trim().toLowerCase(),
+            phone: editForm.phone.trim(),
+            city: editForm.city.trim(),
+            country: editForm.country.trim(),
+        };
+
+        if (!payload.first_name || !payload.email) {
+            toast({
+                title: 'Missing Required Fields',
+                description: 'First name and email are required.',
+                variant: 'destructive',
+            });
+            return;
+        }
+
+        setActionLoading(true);
+        try {
+            await updateUser(candidate.id, payload);
+            setCandidate({
+                ...candidate,
+                ...payload,
+            });
+            setEditDialogOpen(false);
+            toast({
+                title: 'Details Updated',
+                description: 'Student details were updated successfully.',
+            });
+        } catch (error) {
+            toast({
+                title: 'Error',
+                description: 'Failed to update student details.',
+                variant: 'destructive',
+            });
+        } finally {
+            setActionLoading(false);
         }
     };
 
@@ -232,9 +346,96 @@ export default function CandidateProfilePage() {
         ? `${window.location.origin}/magic-login?token=${candidate.metadata.magic_token}`
         : null;
 
-    const onboardingProgress = candidate.onboarding?.onboarding_completed
-        ? 100
-        : (candidate.onboarding?.onboarding_step || 0) * 33.3;
+    const backendOrigin = getApiBase().replace(/\/api\/?$/, '');
+    const resumeInfo = candidate.resume || null;
+    const resumeUrl = resumeInfo?.url
+        ? (String(resumeInfo.url).startsWith('http')
+            ? String(resumeInfo.url)
+            : `${backendOrigin}${String(resumeInfo.url).startsWith('/') ? '' : '/'}${String(resumeInfo.url)}`)
+        : null;
+    const resumeFilename = resumeInfo?.filename || 'No resume uploaded';
+    const resumeUploadedAt = formatDateTime(resumeInfo?.upload_date);
+    const resumeFileSize = resumeInfo?.file_size || 'N/A';
+
+    const academicData = candidate.student_academics || {};
+    const cohorts = academicData.cohorts || [];
+    const courseSummary = academicData.courses?.summary || {
+        total: 0,
+        completed: 0,
+        in_progress: 0,
+        not_started: 0,
+        average_progress_percent: 0,
+    };
+    const assessmentSummary = academicData.assessments?.summary || {
+        total: 0,
+        completed: 0,
+        in_progress: 0,
+        not_started: 0,
+        average_progress_percent: 0,
+    };
+    const courseItems = academicData.courses?.items || [];
+    const assessmentItems = academicData.assessments?.items || [];
+    const hasLearningData = courseItems.length > 0 || assessmentItems.length > 0;
+    const totalAssignments = (courseSummary.total || 0) + (assessmentSummary.total || 0);
+    const totalCompletedAssignments = (courseSummary.completed || 0) + (assessmentSummary.completed || 0);
+    const learningCompletionPercent = totalAssignments > 0
+        ? Math.round((totalCompletedAssignments / totalAssignments) * 100)
+        : 0;
+
+    const handleViewResume = () => {
+        if (!resumeUrl) {
+            toast({
+                title: 'Resume Unavailable',
+                description: 'No resume file URL is available for this student.',
+                variant: 'destructive',
+            });
+            return;
+        }
+        window.open(resumeUrl, '_blank', 'noopener,noreferrer');
+    };
+
+    const handleDownloadResume = async () => {
+        if (!resumeUrl) {
+            toast({
+                title: 'Resume Unavailable',
+                description: 'No resume file URL is available for this student.',
+                variant: 'destructive',
+            });
+            return;
+        }
+
+        setResumeActionLoading(true);
+        try {
+            const response = await fetch(resumeUrl, { credentials: 'include' });
+            if (!response.ok) {
+                throw new Error(`Download failed with status ${response.status}`);
+            }
+
+            const blob = await response.blob();
+            const objectUrl = window.URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = objectUrl;
+            anchor.download = resumeFilename || 'resume.pdf';
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            window.URL.revokeObjectURL(objectUrl);
+
+            toast({
+                title: 'Download Started',
+                description: 'Resume is being downloaded.',
+            });
+        } catch (error) {
+            // Fallback: open in a new tab if direct blob download is blocked.
+            window.open(resumeUrl, '_blank', 'noopener,noreferrer');
+            toast({
+                title: 'Opened Resume',
+                description: 'Direct download was blocked, opened the resume in a new tab instead.',
+            });
+        } finally {
+            setResumeActionLoading(false);
+        }
+    };
 
     return (
         <div className="p-6 lg:p-8 animate-fade-in space-y-6">
@@ -251,7 +452,7 @@ export default function CandidateProfilePage() {
                     </Button>
                     <div>
                         <h1 className="text-2xl lg:text-3xl font-bold text-foreground">
-                            Candidate Profile
+                            Student Profile
                         </h1>
                         <p className="text-muted-foreground mt-1">
                             Profile ID: #{candidate.id}
@@ -259,13 +460,22 @@ export default function CandidateProfilePage() {
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Badge className={
-                        candidate.status === 'active' ? 'bg-success/10 text-success border-success/20' :
-                            candidate.status === 'pending' ? 'bg-warning/10 text-warning border-warning/20' :
-                                'bg-destructive/10 text-destructive border-destructive/20'
-                    }>
-                        {candidate.status?.toUpperCase()}
-                    </Badge>
+                    {(() => {
+                        const normalized = normalizeStatus(candidate.status);
+                        const badgeClass =
+                            normalized === 'active'
+                                ? 'bg-success/10 text-success border-success/20'
+                                : normalized === 'in_progress'
+                                    ? 'bg-warning/10 text-warning border-warning/20'
+                                    : normalized === 'invited'
+                                            ? 'bg-primary/10 text-primary border-primary/20'
+                                            : 'bg-destructive/10 text-destructive border-destructive/20';
+                        return (
+                            <Badge className={badgeClass}>
+                                {statusLabel(candidate.status).toUpperCase()}
+                            </Badge>
+                        );
+                    })()}
                     <span className="text-xs text-muted-foreground">
                         Created: {new Date(candidate.created_at).toLocaleDateString()}
                     </span>
@@ -351,7 +561,7 @@ export default function CandidateProfilePage() {
                             <CardTitle className="text-lg flex items-center gap-2">
                                 Admin Actions
                             </CardTitle>
-                            <CardDescription>Manage candidate status and account</CardDescription>
+                            <CardDescription>Manage student status and account</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-3">
                             <div className="grid grid-cols-2 gap-2">
@@ -361,15 +571,17 @@ export default function CandidateProfilePage() {
                                     onClick={handleStatusToggle}
                                     disabled={actionLoading}
                                 >
-                                    {candidate.status === 'active' ? (
-                                        <><UserX className="h-4 w-4 text-destructive" /> Deactivate</>
+                                    {normalizeStatus(candidate.status) === 'active' ? (
+                                        <><Clock className="h-4 w-4 text-warning" /> Mark In Progress</>
                                     ) : (
-                                        <><UserCheck className="h-4 w-4 text-success" /> Activate</>
+                                        <><UserCheck className="h-4 w-4 text-success" /> Mark Active</>
                                     )}
                                 </Button>
                                 <Button
                                     variant="outline"
                                     className="w-full gap-2 justify-start"
+                                    onClick={openEditDialog}
+                                    disabled={actionLoading}
                                 >
                                     <Pencil className="h-4 w-4" /> Edit Details
                                 </Button>
@@ -379,72 +591,119 @@ export default function CandidateProfilePage() {
                                 className="w-full gap-2 justify-start text-destructive hover:text-destructive hover:bg-destructive/10"
                                 onClick={() => setDeleteConfirm(true)}
                             >
-                                <Trash2 className="h-4 w-4" /> Delete Candidate
+                                <Trash2 className="h-4 w-4" /> Delete Student
                             </Button>
                         </CardContent>
                     </Card>
                 </div>
 
-                {/* MIDDLE COLUMN: Onboarding & Resume */}
+                {/* MIDDLE COLUMN: Academic Progress, Resume & Login */}
                 <div className="lg:col-span-2 space-y-6">
-                    {/* Onboarding Data */}
                     <Card className="border-border shadow-soft">
-                        <CardHeader className="pb-3 flex flex-row items-center justify-between">
-                            <div>
-                                <CardTitle className="text-lg flex items-center gap-2">
-                                    <GraduationCap className="h-5 w-5 text-primary" />
-                                    Onboarding Data
-                                </CardTitle>
-                                <CardDescription>Career profile and professional details</CardDescription>
-                            </div>
-                            <Button variant="ghost" size="sm" className="text-primary hover:bg-primary/10">
-                                Update Data
-                            </Button>
+                        <CardHeader className="pb-3 border-b mb-4">
+                            <CardTitle className="text-lg flex items-center gap-2">
+                                <GraduationCap className="h-5 w-5 text-primary" />
+                                Academic Progress
+                            </CardTitle>
+                            <CardDescription>
+                                Real-time progress from assigned courses and assessments.
+                            </CardDescription>
                         </CardHeader>
-                        <CardContent className="space-y-6">
-                            <div className="space-y-2">
-                                <div className="flex justify-between text-sm mb-1">
-                                    <span className="font-medium">Onboarding Progress</span>
-                                    <span className="text-muted-foreground">{Math.round(onboardingProgress)}%</span>
-                                </div>
-                                <Progress value={onboardingProgress} className="h-2" />
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-                                <div className="space-y-1">
-                                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Professional Identity</p>
-                                    <div className="flex items-center gap-2">
-                                        <Briefcase className="h-4 w-4 text-primary/60" />
-                                        <p className="text-sm font-medium">{candidate.onboarding?.professional_identity || 'Not specified'}</p>
-                                    </div>
-                                </div>
-                                <div className="space-y-1">
-                                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Background Category</p>
-                                    <div className="flex items-center gap-2">
-                                        <Target className="h-4 w-4 text-primary/60" />
-                                        <p className="text-sm font-medium">{candidate.onboarding?.background_category || 'Not specified'}</p>
-                                    </div>
-                                </div>
-                                <div className="space-y-1">
-                                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Experience Level</p>
-                                    <p className="text-sm font-medium">{candidate.onboarding?.experience_level || 'Not specified'}</p>
-                                </div>
-                                <div className="space-y-1 md:col-span-2">
-                                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Career Objective</p>
-                                    <p className="text-sm text-foreground leading-relaxed">
-                                        {candidate.onboarding?.career_objective || 'No career objective provided.'}
+                        <CardContent className="space-y-5">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="rounded-lg border p-3 bg-muted/20">
+                                    <p className="text-xs text-muted-foreground">Overall Completion</p>
+                                    <p className="text-2xl font-bold text-foreground">{learningCompletionPercent}%</p>
+                                    <Progress value={learningCompletionPercent} className="h-2 mt-2" />
+                                    <p className="mt-2 text-xs text-muted-foreground">
+                                        {totalCompletedAssignments} of {totalAssignments} completed
                                     </p>
                                 </div>
-
-                                {candidate.onboarding?.onboarding_answers && Object.entries(candidate.onboarding.onboarding_answers).map(([key, value]) => (
-                                    <div key={key} className="space-y-1">
-                                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                                            {key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
-                                        </p>
-                                        <p className="text-sm font-medium">{String(value)}</p>
-                                    </div>
-                                ))}
+                                <div className="rounded-lg border p-3 bg-muted/20">
+                                    <p className="text-xs text-muted-foreground">Course Assignments</p>
+                                    <p className="text-2xl font-bold text-foreground">{courseSummary.completed}/{courseSummary.total}</p>
+                                    <p className="mt-2 text-xs text-muted-foreground">
+                                        In Progress: {courseSummary.in_progress} • Not Started: {courseSummary.not_started}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Avg Progress: {courseSummary.average_progress_percent}%
+                                    </p>
+                                </div>
+                                <div className="rounded-lg border p-3 bg-muted/20">
+                                    <p className="text-xs text-muted-foreground">Assessment Assignments</p>
+                                    <p className="text-2xl font-bold text-foreground">{assessmentSummary.completed}/{assessmentSummary.total}</p>
+                                    <p className="mt-2 text-xs text-muted-foreground">
+                                        In Progress: {assessmentSummary.in_progress} • Not Started: {assessmentSummary.not_started}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Avg Progress: {assessmentSummary.average_progress_percent}%
+                                    </p>
+                                </div>
                             </div>
+
+                            {cohorts.length > 0 && (
+                                <div className="space-y-2">
+                                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Cohorts</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {cohorts.map((cohort) => (
+                                            <Badge key={`${cohort.id}-${cohort.role}`} variant="outline" className="text-xs">
+                                                {cohort.code} • {cohort.name}
+                                            </Badge>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {hasLearningData ? (
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                    <div className="space-y-2">
+                                        <p className="text-sm font-semibold text-foreground">Courses</p>
+                                        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                            {courseItems.map((item) => (
+                                                <div key={item.activity_id} className="rounded-lg border p-3 bg-card">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="text-sm font-medium text-foreground truncate">{item.title}</p>
+                                                        <Badge className={learningStatusClass(item.status)}>
+                                                            {learningStatusLabel(item.status)}
+                                                        </Badge>
+                                                    </div>
+                                                    <p className="text-xs text-muted-foreground mt-1">
+                                                        Cohort: {item.cohort?.code || '-'} • Progress: {item.progress_percent}%
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Last activity: {formatDateTime(item.last_activity_at)}
+                                                    </p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <p className="text-sm font-semibold text-foreground">Assessments</p>
+                                        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                            {assessmentItems.map((item) => (
+                                                <div key={item.activity_id} className="rounded-lg border p-3 bg-card">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="text-sm font-medium text-foreground truncate">{item.title}</p>
+                                                        <Badge className={learningStatusClass(item.status)}>
+                                                            {learningStatusLabel(item.status)}
+                                                        </Badge>
+                                                    </div>
+                                                    <p className="text-xs text-muted-foreground mt-1">
+                                                        Cohort: {item.cohort?.code || '-'} • Progress: {item.progress_percent}%
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Last activity: {formatDateTime(item.last_activity_at)}
+                                                    </p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground text-center">
+                                    No course or assessment assignments are mapped for this student yet.
+                                </div>
+                            )}
                         </CardContent>
                     </Card>
 
@@ -458,21 +717,45 @@ export default function CandidateProfilePage() {
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <div className="flex items-center gap-3 p-3 rounded-lg border bg-muted/20">
-                                    <div className="h-10 w-10 shrink-0 rounded bg-destructive/10 flex items-center justify-center">
-                                        <FileText className="h-6 w-6 text-destructive" />
+                                {resumeInfo ? (
+                                    <div className="flex items-center gap-3 p-3 rounded-lg border bg-muted/20">
+                                        <div className="h-10 w-10 shrink-0 rounded bg-destructive/10 flex items-center justify-center">
+                                            <FileText className="h-6 w-6 text-destructive" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-medium truncate">{resumeFilename}</p>
+                                            <p className="text-xs text-muted-foreground">Uploaded: {resumeUploadedAt}</p>
+                                            <p className="text-xs text-muted-foreground">Size: {resumeFileSize}</p>
+                                        </div>
                                     </div>
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-medium truncate">{candidate.resume?.filename || 'Resume_not_found.pdf'}</p>
-                                        <p className="text-xs text-muted-foreground">Uploaded: {candidate.resume?.upload_date || 'N/A'}</p>
+                                ) : (
+                                    <div className="p-3 rounded-lg border bg-muted/20 text-sm text-muted-foreground">
+                                        No resume data is available for this student yet.
                                     </div>
-                                </div>
+                                )}
                                 <div className="flex gap-2">
-                                    <Button variant="outline" size="sm" className="flex-1 gap-2">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="flex-1 gap-2"
+                                        onClick={handleViewResume}
+                                        disabled={!resumeUrl || resumeActionLoading}
+                                    >
                                         <Eye className="h-4 w-4" /> View
                                     </Button>
-                                    <Button variant="outline" size="sm" className="flex-1 gap-2">
-                                        <Download className="h-4 w-4" /> Download
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="flex-1 gap-2"
+                                        onClick={handleDownloadResume}
+                                        disabled={!resumeUrl || resumeActionLoading}
+                                    >
+                                        {resumeActionLoading ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <Download className="h-4 w-4" />
+                                        )}{' '}
+                                        Download
                                     </Button>
                                 </div>
                             </CardContent>
@@ -519,7 +802,7 @@ export default function CandidateProfilePage() {
                                         variant="outline"
                                         size="sm"
                                         className="flex-1 gap-2"
-                                        onClick={handleRegenerateQR}
+                                        onClick={handleResetLogin}
                                         disabled={actionLoading}
                                     >
                                         <RotateCw className={`h-4 w-4 ${actionLoading ? 'animate-spin' : ''}`} /> Reset Login
@@ -528,6 +811,7 @@ export default function CandidateProfilePage() {
                             </CardContent>
                         </Card>
                     </div>
+
                 </div>
             </div>
 
@@ -535,7 +819,7 @@ export default function CandidateProfilePage() {
             <AlertDialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Delete Candidate Profile?</AlertDialogTitle>
+                        <AlertDialogTitle>Delete Student Profile?</AlertDialogTitle>
                         <AlertDialogDescription>
                             This action cannot be undone. This will permanently delete <strong>{candidate.first_name} {candidate.last_name || ''}'s</strong> profile and all associated data.
                         </AlertDialogDescription>
@@ -552,6 +836,86 @@ export default function CandidateProfilePage() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Edit Student Details</DialogTitle>
+                        <DialogDescription>
+                            Update profile fields for this student account.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="first_name">First Name</Label>
+                            <Input
+                                id="first_name"
+                                value={editForm.first_name}
+                                onChange={(e) => setEditForm((prev) => ({ ...prev, first_name: e.target.value }))}
+                                placeholder="First name"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="last_name">Last Name</Label>
+                            <Input
+                                id="last_name"
+                                value={editForm.last_name}
+                                onChange={(e) => setEditForm((prev) => ({ ...prev, last_name: e.target.value }))}
+                                placeholder="Last name"
+                            />
+                        </div>
+                        <div className="space-y-2 md:col-span-2">
+                            <Label htmlFor="email">Email</Label>
+                            <Input
+                                id="email"
+                                type="email"
+                                value={editForm.email}
+                                onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
+                                placeholder="name@example.com"
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="phone">Phone</Label>
+                            <Input
+                                id="phone"
+                                value={editForm.phone}
+                                onChange={(e) => setEditForm((prev) => ({ ...prev, phone: e.target.value }))}
+                                placeholder="+91..."
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="city">City</Label>
+                            <Input
+                                id="city"
+                                value={editForm.city}
+                                onChange={(e) => setEditForm((prev) => ({ ...prev, city: e.target.value }))}
+                                placeholder="City"
+                            />
+                        </div>
+                        <div className="space-y-2 md:col-span-2">
+                            <Label htmlFor="country">Country</Label>
+                            <Input
+                                id="country"
+                                value={editForm.country}
+                                onChange={(e) => setEditForm((prev) => ({ ...prev, country: e.target.value }))}
+                                placeholder="Country"
+                            />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button
+                            variant="outline"
+                            onClick={() => setEditDialogOpen(false)}
+                            disabled={actionLoading}
+                        >
+                            Cancel
+                        </Button>
+                        <Button onClick={handleSaveDetails} disabled={actionLoading}>
+                            {actionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Changes'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

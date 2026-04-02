@@ -4,12 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.core.security import get_current_admin
 from app.database import get_db
 from app.models import models
 from app.schemas.schemas import CategoryCreate, CategoryUpdate, UseCaseCreate, UseCaseUpdate
 
-router = APIRouter(prefix="/api", tags=["data"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api", tags=["data"], dependencies=[Depends(get_current_admin)])
 
 
 def _tenant_id_from_user(current_user: models.User) -> int:
@@ -20,7 +20,7 @@ def _tenant_id_from_user(current_user: models.User) -> int:
 def list_categories(
     search: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     query = db.query(models.Category).filter(models.Category.tenant_id == tenant_id)
@@ -33,7 +33,7 @@ def list_categories(
 def create_category(
     cat: CategoryCreate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     db_cat = models.Category(tenant_id=tenant_id, **cat.dict())
@@ -52,7 +52,7 @@ def update_category(
     category_id: int,
     cat: CategoryUpdate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     db_cat = (
@@ -80,7 +80,7 @@ def update_category(
 def delete_category(
     category_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     db_cat = (
@@ -108,7 +108,7 @@ def delete_category(
 def list_use_cases(
     category_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     query = db.query(models.UseCase).filter(models.UseCase.tenant_id == tenant_id)
@@ -121,7 +121,7 @@ def list_use_cases(
 def create_use_case(
     uc: UseCaseCreate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     db_uc = models.UseCase(tenant_id=tenant_id, **uc.dict())
@@ -136,7 +136,7 @@ def update_use_case(
     use_case_id: int,
     uc: UseCaseUpdate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     db_uc = (
@@ -160,7 +160,7 @@ def update_use_case(
 def delete_use_case(
     use_case_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     db_uc = (

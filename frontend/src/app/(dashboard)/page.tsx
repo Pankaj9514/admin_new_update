@@ -1,20 +1,24 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
   Users,
   MoreHorizontal,
   ArrowRight,
-  UserCheck,
-  UserX,
   Clock,
   Loader2,
   FileText,
   CheckCircle2,
   RefreshCw,
   Sparkles,
+  FolderOpen,
+  Layers3,
+  BookOpen,
+  ClipboardCheck,
+  GraduationCap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -24,6 +28,9 @@ import {
   Line,
   XAxis,
   YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
   ResponsiveContainer,
   PieChart,
   Pie,
@@ -37,25 +44,34 @@ import { useRouter } from 'next/navigation';
 const defaultStats: DashboardStats = {
   totalUsers: 0,
   activeUsers: 0,
+  invitedUsers: 0,
+  inProgressUsers: 0,
+  expiredUsers: 0,
   pendingUsers: 0,
   inactiveUsers: 0,
   totalCategories: 0,
   totalUseCases: 0,
   totalCourses: 0,
   totalAssessments: 0,
+  totalUniversityCohorts: 0,
+  totalUniversityCourseAssignments: 0,
+  totalUniversityAssessmentAssignments: 0,
+  totalUniversityAssignments: 0,
   newUsersThisMonth: 0,
   newUsersLastMonth: 0,
   newUsersThisWeek: 0,
   userGrowthPercent: 0,
   usersByDay: [],
+  platformActivityByDay: [],
   resumeUploadsToday: 0,
   resumeUploadsLast7Days: 0,
   resumeUploadsLast30Days: 0,
   resumeUploadsByDay: [],
   usersByStatus: [
+    { name: 'Invited', value: 0, color: 'hsl(24, 95%, 53%)' },
+    { name: 'In Progress', value: 0, color: 'hsl(var(--warning))' },
     { name: 'Active', value: 0, color: 'hsl(var(--success))' },
-    { name: 'Pending', value: 0, color: 'hsl(var(--warning))' },
-    { name: 'Inactive', value: 0, color: 'hsl(var(--muted))' },
+    { name: 'Expired', value: 0, color: 'hsl(var(--muted))' },
   ],
   activitySummary: {
     enrollments: 0,
@@ -78,6 +94,8 @@ const toRelativeTime = (value?: string) => {
   const days = Math.floor(hours / 24);
   return `${days} day${days > 1 ? 's' : ''} ago`;
 };
+
+const LIVE_REFRESH_INTERVAL_MS = 10000;
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -102,8 +120,16 @@ export default function DashboardPage() {
           totalUseCases: Number(data?.totalUseCases ?? 0),
           totalCourses: Number(data?.totalCourses ?? 0),
           totalAssessments: Number(data?.totalAssessments ?? 0),
+          totalUniversityCohorts: Number(data?.totalUniversityCohorts ?? 0),
+          totalUniversityCourseAssignments: Number(data?.totalUniversityCourseAssignments ?? 0),
+          totalUniversityAssessmentAssignments: Number(data?.totalUniversityAssessmentAssignments ?? 0),
+          totalUniversityAssignments: Number(data?.totalUniversityAssignments ?? 0),
+          invitedUsers: Number(data?.invitedUsers ?? 0),
+          inProgressUsers: Number(data?.inProgressUsers ?? 0),
+          expiredUsers: Number(data?.expiredUsers ?? 0),
           newUsersThisWeek: Number(data?.newUsersThisWeek ?? 0),
           usersByDay: Array.isArray(data?.usersByDay) ? data.usersByDay : [],
+          platformActivityByDay: Array.isArray(data?.platformActivityByDay) ? data.platformActivityByDay : [],
           usersByStatus: Array.isArray(data?.usersByStatus) ? data.usersByStatus : defaultStats.usersByStatus,
           resumeUploadsByDay: Array.isArray(data?.resumeUploadsByDay) ? data.resumeUploadsByDay : [],
           resumeUploadsToday: Number(data?.resumeUploadsToday ?? 0),
@@ -117,15 +143,23 @@ export default function DashboardPage() {
         const status = err?.status;
         const looksUnauthorized =
           status === 401 ||
+          status === 403 ||
           message.includes('401') ||
+          message.includes('403') ||
           message.toLowerCase().includes('could not validate credentials') ||
           message.toLowerCase().includes('not authenticated') ||
-          message.toLowerCase().includes('unauthorized');
+          message.toLowerCase().includes('unauthorized') ||
+          message.toLowerCase().includes('admin access is required') ||
+          message.toLowerCase().includes('forbidden');
 
         if (looksUnauthorized) {
           clearAuthSession();
-          setError('Session expired. Please log in again.');
-          router.replace('/login');
+          const deniedByRole =
+            status === 403 ||
+            message.toLowerCase().includes('admin access is required') ||
+            message.toLowerCase().includes('forbidden');
+          setError(deniedByRole ? 'Admin access required. Please log in with an admin account.' : 'Session expired. Please log in again.');
+          router.replace(deniedByRole ? '/login?reason=admin' : '/login');
         } else {
           console.error('Failed to load dashboard stats:', err);
           setError('Failed to load dashboard data');
@@ -138,12 +172,26 @@ export default function DashboardPage() {
     };
 
     loadStats(true);
-    const interval = setInterval(() => loadStats(false), 30000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => loadStats(false), LIVE_REFRESH_INTERVAL_MS);
+    const handleFocus = () => loadStats(false);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadStats(false);
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [router, refreshTick]);
 
   const growthIsPositive = stats.userGrowthPercent >= 0;
   const safeTotalUsers = Math.max(stats.totalUsers, 1);
+  const inProgressUsers = Number(stats.inProgressUsers ?? 0);
   const activitySummary = stats.activitySummary ?? defaultStats.activitySummary!;
   const recentActivity = stats.recentActivity ?? [];
   const getActivityType = (activity: NonNullable<DashboardStats["recentActivity"]>[number]) => {
@@ -167,16 +215,91 @@ export default function DashboardPage() {
     return normalized.startsWith("f") || normalized === "girl" ? "lorelei" : "adventurer";
   };
   const totalAssessments = Math.max(stats.totalAssessments ?? 0, 1);
-  const totalAssessmentTarget = Math.max((stats.totalAssessments ?? 0) + stats.pendingUsers, 1);
+  const totalAssessmentTarget = Math.max((stats.totalAssessments ?? 0) + inProgressUsers, 1);
   const totalAssignmentsProgress = Math.round(((stats.totalAssessments ?? 0) / totalAssessmentTarget) * 100);
   const quizEngagementBase = Math.max(stats.totalUsers * 2, 1);
   const quizEngagementProgress = Math.min(100, Math.round((stats.resumeUploadsLast30Days / quizEngagementBase) * 100));
-  const pendingGradingProgress = Math.min(100, Math.round((stats.pendingUsers / totalAssessments) * 100));
+  const pendingGradingProgress = Math.min(100, Math.round((inProgressUsers / totalAssessments) * 100));
   const averageScore = Number(((stats.activeUsers / safeTotalUsers) * 100).toFixed(1));
+  const totalUniversityCohorts = Number(stats.totalUniversityCohorts ?? 0);
+  const totalUniversityCourseAssignments = Number(stats.totalUniversityCourseAssignments ?? 0);
+  const totalUniversityAssessmentAssignments = Number(stats.totalUniversityAssessmentAssignments ?? 0);
+  const totalUniversityAssignments = Number(stats.totalUniversityAssignments ?? 0);
+  const platformActivityByDay = Array.isArray(stats.platformActivityByDay) ? stats.platformActivityByDay : [];
+  const platformTotals = platformActivityByDay.reduce(
+    (acc, point) => {
+      acc.users += Number(point.users ?? 0);
+      acc.courses += Number(point.courses ?? 0);
+      acc.assessments += Number(point.assessments ?? 0);
+      acc.categories += Number(point.categories ?? 0);
+      acc.useCases += Number(point.useCases ?? 0);
+      acc.total += Number(point.total ?? 0);
+      return acc;
+    },
+    { users: 0, courses: 0, assessments: 0, categories: 0, useCases: 0, total: 0 }
+  );
+  const peakPlatformDay = platformActivityByDay.reduce(
+    (peak, point) => {
+      if (!peak) return point;
+      return Number(point.total ?? 0) > Number(peak.total ?? 0) ? point : peak;
+    },
+    platformActivityByDay[0]
+  );
 
   useEffect(() => {
     setActivityPage(1);
   }, [activityTab, recentActivity.length]);
+
+  const largePanelCardClass =
+    "col-span-12 lg:col-span-6 border-border shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg";
+  const headerIconClass = "inline-flex h-6 w-6 items-center justify-center rounded-md bg-muted";
+  const moduleCards = [
+    {
+      key: "categories",
+      title: "Categories",
+      value: Number(stats.totalCategories ?? 0),
+      description: "Role-play category library",
+      href: "/categories",
+      icon: FolderOpen,
+      iconClass: "text-sky-600 bg-sky-500/10",
+    },
+    {
+      key: "use-cases",
+      title: "Use Cases",
+      value: Number(stats.totalUseCases ?? 0),
+      description: "Published scenario templates",
+      href: "/use-cases",
+      icon: Layers3,
+      iconClass: "text-indigo-600 bg-indigo-500/10",
+    },
+    {
+      key: "courses",
+      title: "Courses",
+      value: Number(stats.totalCourses ?? 0),
+      description: "Live upskilling courses",
+      href: "/courses",
+      icon: BookOpen,
+      iconClass: "text-emerald-600 bg-emerald-500/10",
+    },
+    {
+      key: "assessments",
+      title: "Assessments",
+      value: Number(stats.totalAssessments ?? 0),
+      description: "Active assessment records",
+      href: "/assessments",
+      icon: ClipboardCheck,
+      iconClass: "text-amber-600 bg-amber-500/10",
+    },
+    {
+      key: "university-ops",
+      title: "University Ops",
+      value: totalUniversityAssignments,
+      description: `${totalUniversityCohorts} cohorts • ${totalUniversityCourseAssignments} course + ${totalUniversityAssessmentAssignments} assessment assignments`,
+      href: "/academic-ops",
+      icon: GraduationCap,
+      iconClass: "text-fuchsia-600 bg-fuchsia-500/10",
+    },
+  ];
 
   return (
     <div className="p-6 lg:p-8 animate-fade-in">
@@ -206,240 +329,126 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="grid grid-cols-12 gap-4 lg:gap-6">
-          {/* Total Users */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-3 shadow-soft border-border h-[230px] flex flex-col">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-primary flex items-center gap-2">
-                <Users className="w-4 h-4" />
-                Total Users
-              </CardTitle>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <MoreHorizontal className="w-4 h-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="flex-1 flex flex-col">
-              <div className="flex items-baseline gap-2 mb-4">
-                <span className="text-3xl font-bold">{stats.totalUsers.toLocaleString()}</span>
-                <span className={cn(
-                  "text-xs font-medium",
-                  growthIsPositive ? "text-success" : "text-destructive"
-                )}>
-                  {growthIsPositive ? '+' : ''}{stats.userGrowthPercent.toFixed(1)}%
-                </span>
-              </div>
-              <div className="h-16">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={stats.usersByDay}>
-                    <Bar dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                <span className="text-xs text-muted-foreground">
-                  New this month: {stats.newUsersThisMonth}
-                </span>
-                <ArrowRight className="w-4 h-4 text-primary" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Active Users */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-3 shadow-soft border-border h-[230px] flex flex-col">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-success flex items-center gap-2">
-                <UserCheck className="w-4 h-4" />
-                Active Users
-              </CardTitle>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <MoreHorizontal className="w-4 h-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="flex-1 flex flex-col">
-              <div className="flex items-baseline gap-2 mb-4">
-                <span className="text-3xl font-bold">{stats.activeUsers.toLocaleString()}</span>
-                <span className="text-xs text-muted-foreground">
-                  ({((stats.activeUsers / safeTotalUsers) * 100).toFixed(1)}%)
-                </span>
-              </div>
-              <div className="h-16">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={stats.usersByDay}>
-                    <Line
-                      type="monotone"
-                      dataKey="value"
-                      stroke="hsl(var(--success))"
-                      strokeWidth={2}
-                      dot={false}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="flex items-center justify-center mt-auto pt-4 border-t border-border">
-                <span className="text-xs text-muted-foreground">Real-time from database</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* User Stats - Gradient Card */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-3 bg-gradient-to-br from-primary via-primary/90 to-primary/80 text-primary-foreground shadow-soft border-0 h-[230px] flex flex-col">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-primary-foreground/90">User Statistics</CardTitle>
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-primary-foreground/70 hover:text-primary-foreground hover:bg-primary-foreground/10">
-                <MoreHorizontal className="w-4 h-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="flex-1 flex flex-col justify-between">
-              <div className="text-center py-2">
-                <span className="text-4xl font-bold">{stats.totalUsers.toLocaleString()}</span>
-                <p className="text-sm text-primary-foreground/70 mt-1">Total Registered</p>
-              </div>
-              <div className="grid grid-cols-2 gap-4 mt-2">
-                <div className="text-center">
-                  <p className="text-lg font-bold">{stats.pendingUsers.toLocaleString()}</p>
-                  <p className="text-xs text-primary-foreground/70">Pending</p>
+          <div className="col-span-12 grid grid-cols-12 gap-4 lg:gap-6">
+            {/* Total Users */}
+            <Card className="col-span-12 xl:col-span-6 h-[230px] flex flex-col border-border shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm font-medium text-primary flex items-center gap-2">
+                  <span className={cn(headerIconClass, "text-primary bg-primary/10")}>
+                    <Users className="w-3.5 h-3.5" />
+                  </span>
+                  Total Users
+                </CardTitle>
+                <Button variant="ghost" size="icon" className="h-8 w-8">
+                  <MoreHorizontal className="w-4 h-4" />
+                </Button>
+              </CardHeader>
+              <CardContent className="flex-1 flex flex-col">
+                <div className="flex items-baseline gap-2 mb-4">
+                  <span className="text-3xl font-bold">{stats.totalUsers.toLocaleString()}</span>
+                  <span className={cn(
+                    "text-xs font-medium",
+                    growthIsPositive ? "text-success" : "text-destructive"
+                  )}>
+                    {growthIsPositive ? '+' : ''}{stats.userGrowthPercent.toFixed(1)}%
+                  </span>
                 </div>
-                <div className="text-center">
-                  <p className="text-lg font-bold">{stats.inactiveUsers.toLocaleString()}</p>
-                  <p className="text-xs text-primary-foreground/70">Inactive</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* User Status Overview */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-3 shadow-soft border-border h-[230px] flex flex-col">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <div>
-                <CardTitle className="text-sm font-medium">User Status</CardTitle>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Total <span className="font-semibold text-foreground">{stats.totalUsers.toLocaleString()}</span>
-                </p>
-              </div>
-            </CardHeader>
-            <CardContent className="flex-1 flex items-center">
-              <div className="flex items-center gap-6">
-                <div className="space-y-2 flex-1">
-                  {stats.usersByStatus.map((item, i) => (
-                    <div key={i} className="flex items-center gap-2 text-xs">
-                      <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: item.color }} />
-                      <span className="text-muted-foreground">{item.name}</span>
-                      <span className="font-medium ml-auto">{item.value.toLocaleString()}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="relative w-24 h-24">
+                <div className="h-16">
                   <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={stats.usersByStatus}
-                        innerRadius={30}
-                        outerRadius={45}
-                        paddingAngle={2}
-                        dataKey="value"
-                      >
-                        {stats.usersByStatus.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                    </PieChart>
+                    <BarChart data={stats.usersByDay}>
+                      <Bar dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                    </BarChart>
                   </ResponsiveContainer>
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Users className="w-5 h-5 text-muted-foreground" />
-                  </div>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
+                <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
+                  <span className="text-xs text-muted-foreground">
+                    New this month: {stats.newUsersThisMonth}
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-primary" />
+                </div>
+              </CardContent>
+            </Card>
 
-          {/* Pending Users */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-3 shadow-soft border-border h-[230px] flex flex-col">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-warning flex items-center gap-2">
-                <Clock className="w-4 h-4" />
-                Pending Users
-              </CardTitle>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <MoreHorizontal className="w-4 h-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="flex-1 flex flex-col">
-              <div className="flex items-baseline gap-2 mb-4">
-                <span className="text-3xl font-bold">{stats.pendingUsers.toLocaleString()}</span>
-                <span className="text-xs text-muted-foreground">awaiting approval</span>
-              </div>
-              <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                <span className="text-xs text-muted-foreground">Requires action</span>
-                <ArrowRight className="w-4 h-4 text-warning" />
-              </div>
-            </CardContent>
-          </Card>
+            {/* User Status Overview */}
+            <Card className="col-span-12 xl:col-span-6 h-[230px] flex flex-col border-border shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <div>
+                  <CardTitle className="text-sm font-medium">User Lifecycle</CardTitle>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Total <span className="font-semibold text-foreground">{stats.totalUsers.toLocaleString()}</span>
+                  </p>
+                </div>
+              </CardHeader>
+              <CardContent className="flex-1 flex items-center">
+                <div className="flex items-center gap-6 w-full">
+                  <div className="space-y-2 flex-1">
+                    {stats.usersByStatus.map((item, i) => (
+                      <div key={i} className="flex items-center gap-2 text-xs">
+                        <div className="w-2 h-2 rounded-sm" style={{ backgroundColor: item.color }} />
+                        <span className="text-muted-foreground">{item.name}</span>
+                        <span className="font-medium ml-auto">{item.value.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="relative w-24 h-24 shrink-0">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={stats.usersByStatus}
+                          innerRadius={30}
+                          outerRadius={45}
+                          paddingAngle={2}
+                          dataKey="value"
+                        >
+                          {stats.usersByStatus.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Users className="w-5 h-5 text-muted-foreground" />
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
 
-          {/* Inactive Users */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-3 shadow-soft border-border h-[230px] flex flex-col">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <UserX className="w-4 h-4" />
-                Inactive Users
-              </CardTitle>
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <MoreHorizontal className="w-4 h-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="flex-1 flex flex-col">
-              <div className="flex items-baseline gap-2 mb-4">
-                <span className="text-3xl font-bold">{stats.inactiveUsers.toLocaleString()}</span>
-                <span className="text-xs text-muted-foreground">
-                  ({((stats.inactiveUsers / safeTotalUsers) * 100).toFixed(1)}%)
-                </span>
-              </div>
-              <div className="flex items-center justify-between mt-auto pt-4 border-t border-border">
-                <span className="text-xs text-muted-foreground">Consider re-engagement</span>
-                <ArrowRight className="w-4 h-4 text-muted-foreground" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* User Growth */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-6 shadow-soft border-border h-[230px] flex flex-col">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">User Growth</CardTitle>
-            </CardHeader>
-            <CardContent className="flex-1 flex flex-col justify-center">
-              <div className="h-2 flex rounded-full overflow-hidden mb-4">
-                <div className="bg-success" style={{ width: `${(stats.activeUsers / safeTotalUsers) * 100}%` }} />
-                <div className="bg-warning" style={{ width: `${(stats.pendingUsers / safeTotalUsers) * 100}%` }} />
-                <div className="bg-muted" style={{ width: `${(stats.inactiveUsers / safeTotalUsers) * 100}%` }} />
-              </div>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-sm bg-success" />
-                    <span className="text-muted-foreground">Active</span>
-                  </div>
-                  <span className="font-medium">{((stats.activeUsers / safeTotalUsers) * 100).toFixed(0)}%</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-sm bg-warning" />
-                    <span className="text-muted-foreground">Pending</span>
-                  </div>
-                  <span className="font-medium">{((stats.pendingUsers / safeTotalUsers) * 100).toFixed(0)}%</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-sm bg-muted" />
-                    <span className="text-muted-foreground">Inactive</span>
-                  </div>
-                  <span className="font-medium">{((stats.inactiveUsers / safeTotalUsers) * 100).toFixed(0)}%</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="col-span-12">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
+              {moduleCards.map((card) => {
+                const Icon = card.icon;
+                return (
+                  <Link key={card.key} href={card.href} className="block">
+                    <Card className="h-[186px] flex flex-col border-border shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm font-medium text-foreground flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <span className={cn(headerIconClass, card.iconClass)}>
+                              <Icon className="w-3.5 h-3.5" />
+                            </span>
+                            {card.title}
+                          </span>
+                          <ArrowRight className="w-4 h-4 text-muted-foreground" />
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="flex-1 flex flex-col">
+                        <span className="text-3xl font-bold">{card.value.toLocaleString()}</span>
+                        <p className="mt-2 text-xs text-muted-foreground line-clamp-2">{card.description}</p>
+                        <p className="mt-auto pt-4 text-xs text-primary font-medium">Open module</p>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Recent Activity */}
-          <Card className="col-span-12 lg:col-span-6 shadow-soft border-border overflow-hidden h-[460px] flex flex-col">
+          <Card className={cn(largePanelCardClass, "overflow-hidden h-[460px] flex flex-col")}>
             <CardHeader className="pb-3">
-              <CardTitle className="text-3xl font-bold tracking-tight">Recent Activity</CardTitle>
+              <CardTitle className="text-xl font-semibold tracking-tight">Recent Activity</CardTitle>
               <p className="mt-2 text-sm text-muted-foreground flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary" />
                 <span>
@@ -552,7 +561,7 @@ export default function DashboardPage() {
           </Card>
 
           {/* Assignment & Quiz Overview */}
-          <Card className="col-span-12 lg:col-span-6 shadow-soft border-border h-[460px] flex flex-col">
+          <Card className={cn(largePanelCardClass, "h-[460px] flex flex-col")}>
             <CardHeader className="pb-3">
               <CardTitle className="text-lg font-semibold">Assignment & Quiz Overview</CardTitle>
             </CardHeader>
@@ -577,8 +586,8 @@ export default function DashboardPage() {
               </div>
               <div>
                 <div className="mb-1 flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Pending Grading</span>
-                  <span className="font-semibold text-foreground">{stats.pendingUsers} / {totalAssessments}</span>
+                  <span className="text-muted-foreground">In Progress</span>
+                  <span className="font-semibold text-foreground">{inProgressUsers} / {totalAssessments}</span>
                 </div>
                 <div className="h-2.5 rounded-full bg-gray-100">
                   <div className="h-2.5 rounded-full bg-orange-500" style={{ width: `${Math.max(0, Math.min(pendingGradingProgress, 100))}%` }} />
@@ -601,11 +610,13 @@ export default function DashboardPage() {
           </Card>
 
           {/* Daily Resume Uploads */}
-          <Card className="col-span-12 lg:col-span-6 shadow-soft border-border h-[420px] flex flex-col">
+          <Card className={cn(largePanelCardClass, "h-[420px] flex flex-col")}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div>
                 <CardTitle className="text-lg font-semibold flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-primary" />
+                  <span className={cn(headerIconClass, "text-primary bg-primary/10")}>
+                    <FileText className="w-4 h-4" />
+                  </span>
                   Daily Resume Uploads
                 </CardTitle>
               </div>
@@ -661,13 +672,14 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
-          {/* User Registration By Day */}
-          <Card className="col-span-12 lg:col-span-6 shadow-soft border-border h-[420px] flex flex-col">
+          {/* Platform Activity Trends */}
+          <Card className={cn(largePanelCardClass, "h-[420px] flex flex-col")}>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div>
-                <CardTitle className="text-lg font-semibold">User Registration By Day</CardTitle>
+                <CardTitle className="text-lg font-semibold">Platform Activity Trends</CardTitle>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Last 30 days • <span className="font-medium text-foreground">{stats.newUsersThisMonth}</span> new users this month
+                  Last 30 days • <span className="font-medium text-foreground">{platformTotals.total}</span> total activities • Peak day:{" "}
+                  <span className="font-medium text-foreground">{peakPlatformDay?.name ?? "N/A"}</span>
                 </p>
               </div>
               <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -675,10 +687,33 @@ export default function DashboardPage() {
               </Button>
             </CardHeader>
             <CardContent className="flex-1">
-              {stats.usersByDay.length > 0 ? (
-                <div className="h-48">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">
+                <div className="rounded-lg border border-border p-2">
+                  <p className="text-[11px] text-muted-foreground">Users</p>
+                  <p className="text-base font-semibold">{platformTotals.users}</p>
+                </div>
+                <div className="rounded-lg border border-border p-2">
+                  <p className="text-[11px] text-muted-foreground">Courses</p>
+                  <p className="text-base font-semibold">{platformTotals.courses}</p>
+                </div>
+                <div className="rounded-lg border border-border p-2">
+                  <p className="text-[11px] text-muted-foreground">Assessments</p>
+                  <p className="text-base font-semibold">{platformTotals.assessments}</p>
+                </div>
+                <div className="rounded-lg border border-border p-2">
+                  <p className="text-[11px] text-muted-foreground">Categories</p>
+                  <p className="text-base font-semibold">{platformTotals.categories}</p>
+                </div>
+                <div className="rounded-lg border border-border p-2">
+                  <p className="text-[11px] text-muted-foreground">Use Cases</p>
+                  <p className="text-base font-semibold">{platformTotals.useCases}</p>
+                </div>
+              </div>
+              {platformActivityByDay.length > 0 ? (
+                <div className="h-44">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={stats.usersByDay}>
+                    <LineChart data={platformActivityByDay}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                       <XAxis
                         dataKey="name"
                         axisLine={false}
@@ -692,20 +727,60 @@ export default function DashboardPage() {
                         tick={{ fontSize: 12 }}
                         allowDecimals={false}
                       />
+                      <Tooltip
+                        contentStyle={{
+                          borderRadius: "0.5rem",
+                          borderColor: "hsl(var(--border))",
+                          backgroundColor: "hsl(var(--background))",
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: 11 }} />
                       <Line
                         type="monotone"
-                        dataKey="value"
+                        dataKey="users"
+                        name="Users"
                         stroke="hsl(var(--primary))"
                         strokeWidth={2}
-                        dot={{ fill: 'hsl(var(--primary))', strokeWidth: 2, r: 3 }}
-                        activeDot={{ r: 5, fill: 'hsl(var(--primary))' }}
+                        dot={false}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="courses"
+                        name="Courses"
+                        stroke="#16a34a"
+                        strokeWidth={2}
+                        dot={false}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="assessments"
+                        name="Assessments"
+                        stroke="#0284c7"
+                        strokeWidth={2}
+                        dot={false}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="categories"
+                        name="Categories"
+                        stroke="#d97706"
+                        strokeWidth={2}
+                        dot={false}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="useCases"
+                        name="Use Cases"
+                        stroke="#7c3aed"
+                        strokeWidth={2}
+                        dot={false}
                       />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
               ) : (
                 <div className="h-48 flex items-center justify-center text-muted-foreground text-sm">
-                  No registration data available for the last 30 days
+                  No platform activity data available for the last 30 days.
                 </div>
               )}
             </CardContent>

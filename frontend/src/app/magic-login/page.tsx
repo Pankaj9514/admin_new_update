@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { verifyMagicLink } from '@/lib/database';
@@ -15,19 +15,7 @@ export default function MagicLoginPage() {
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
 
-  useEffect(() => {
-    const token = searchParams.get('token');
-
-    if (!token) {
-      setStatus('error');
-      setErrorMessage('Invalid login link. Please request a new one.');
-      return;
-    }
-
-    verifyMagicToken(token);
-  }, [searchParams]);
-
-  const verifyMagicToken = async (token: string) => {
+  const verifyMagicToken = useCallback(async (token: string) => {
     try {
       const result = await verifyMagicLink(token);
 
@@ -54,7 +42,19 @@ export default function MagicLoginPage() {
       setStatus('error');
       setErrorMessage(error instanceof Error ? error.message : 'Failed to verify login link.');
     }
-  };
+  }, [router, toast]);
+
+  useEffect(() => {
+    const token = searchParams.get('token');
+
+    if (!token) {
+      setStatus('error');
+      setErrorMessage('Invalid login link. Please request a new one.');
+      return;
+    }
+
+    verifyMagicToken(token);
+  }, [searchParams, verifyMagicToken]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted p-4">

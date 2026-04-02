@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import { useInstanceBranding } from '@/hooks/use-instance-branding';
+import { clearAuthSession } from '@/lib/api';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -21,6 +22,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             router.push('/login');
         }
     }, [isAuthenticated, loading, router]);
+
+    useEffect(() => {
+        if (loading || !isAuthenticated || !user) return;
+        const role = 'role' in user ? String(user.role || '').trim().toLowerCase() : '';
+        if (role && role !== 'admin') {
+            clearAuthSession();
+            router.replace('/login?reason=admin');
+        }
+    }, [isAuthenticated, loading, router, user]);
 
     useEffect(() => {
         const timer = window.setInterval(() => setNow(new Date()), 1000);

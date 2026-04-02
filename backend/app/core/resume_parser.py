@@ -41,6 +41,29 @@ class ResumeParser:
         "coordinator",
         "associate",
     ]
+
+    # Section headers / noise that should never be interpreted as a candidate name.
+    NAME_BLOCKLIST = {
+        "education",
+        "objective",
+        "summary",
+        "profile",
+        "skills",
+        "experience",
+        "projects",
+        "certifications",
+        "achievements",
+        "declaration",
+        "resume",
+        "curriculum",
+        "vitae",
+        "contact",
+        "address",
+        "city",
+        "state",
+        "country",
+        "cid",
+    }
     
     @staticmethod
     def extract_text_from_pdf(file_content: bytes) -> str:
@@ -97,6 +120,47 @@ class ResumeParser:
         return cleaned
 
     @staticmethod
+    def _name_matches_email(name: str, email: Optional[str]) -> bool:
+        """
+        Validate extracted name against email local-part.
+        This helps reject false positives like section headers or locations.
+        """
+        if not email:
+            return True
+
+        local_part = email.split("@")[0].lower()
+        local_letters = re.sub(r"[^a-z]", "", local_part)
+        if not local_letters:
+            return True
+
+        tokens = [re.sub(r"[^a-z]", "", w.lower()) for w in name.split()]
+        tokens = [t for t in tokens if len(t) >= 2]
+        if not tokens:
+            return False
+
+        joined = "".join(tokens)
+        if joined and (joined in local_letters or local_letters in joined):
+            return True
+
+        return any(token in local_letters for token in tokens)
+
+    @staticmethod
+    def _guess_name_from_email(email: Optional[str]) -> Optional[str]:
+        """Fallback name when resume name extraction is unreliable."""
+        if not email:
+            return None
+
+        local = email.split("@")[0]
+        local = re.sub(r"[._-]+", " ", local)
+        local = re.sub(r"\d+", " ", local)
+        local = re.sub(r"\s+", " ", local).strip()
+        if not local:
+            return None
+
+        guessed = " ".join(part.capitalize() for part in local.split())
+        return guessed if guessed else None
+
+    @staticmethod
     def is_valid_candidate_name(name: Optional[str]) -> bool:
         """Validate that extracted name looks like a person name, not a job title/noise."""
         cleaned = ResumeParser.clean_name(name)
@@ -104,9 +168,18 @@ class ResumeParser:
             return False
 
         words = [w for w in cleaned.split() if w]
+        if len(words) == 1 and len(words[0]) < 4:
+            return False
         if len(words) > 5:
             return False
         if any(len(w) > 35 for w in words):
+            return False
+
+        lowered_words = [w.lower() for w in words]
+        if any(word in ResumeParser.NAME_BLOCKLIST for word in lowered_words):
+            return False
+
+        if len(words) == 1 and words[0].isupper() and len(words[0]) <= 5:
             return False
 
         lowered = f" {cleaned.lower()} "
@@ -215,6 +288,10 @@ class ResumeParser:
         
         email = cls.extract_email(text)
         name = cls.extract_name(text, email)
+        if name and email and not cls._name_matches_email(name, email):
+            name = None
+        if not name:
+            name = cls._guess_name_from_email(email)
         phone = cls.extract_phone(text)
         address = cls.extract_address(text)
         

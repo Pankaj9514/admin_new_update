@@ -137,7 +137,20 @@ export default function UsersPage() {
   const userTypeColors: Record<string, string> = {
     admin: 'bg-primary/20 text-primary border-primary/30',
     business: 'bg-info/20 text-info border-info/30',
-    candidate: 'bg-secondary text-secondary-foreground',
+    student: 'bg-secondary text-secondary-foreground',
+  };
+
+  const getDisplayUserType = (raw?: string) => {
+    const normalized = String(raw || 'student').trim().toLowerCase();
+    if (normalized === 'candidate' || normalized === 'student') return 'Student';
+    if (!normalized) return 'Student';
+    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+  };
+
+  const getUserTypeBadgeClass = (raw?: string) => {
+    const normalized = String(raw || 'student').trim().toLowerCase();
+    if (normalized === 'candidate' || normalized === 'student') return userTypeColors.student;
+    return userTypeColors[normalized] || userTypeColors.student;
   };
 
   return (
@@ -212,8 +225,8 @@ export default function UsersPage() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">{user.email}</TableCell>
                       <TableCell className="text-center">
-                        <Badge variant="outline" className={userTypeColors[(user.user_type || "candidate") as keyof typeof userTypeColors] || userTypeColors.candidate}>
-                          {user.user_type || "candidate" ? user.user_type || "candidate".charAt(0).toUpperCase() + user.user_type || "candidate".slice(1) : 'Candidate'}
+                        <Badge variant="outline" className={getUserTypeBadgeClass(user.user_type)}>
+                          {getDisplayUserType(user.user_type)}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-center">

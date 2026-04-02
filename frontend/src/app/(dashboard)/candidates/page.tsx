@@ -84,9 +84,9 @@ import BulkResumeUpload from '@/components/admin/BulkResumeUpload';
 import { useToast } from '@/hooks/use-toast';
 import { Badge } from '@/components/ui/badge';
 
-type StatusFilter = 'all' | 'active' | 'inactive' | 'pending' | 'invited';
+type StatusFilter = 'all' | 'invited' | 'in_progress' | 'active' | 'expired';
 type DateFilter = 'all' | 'today' | 'week' | 'month' | 'year';
-type CandidateStatus = 'active' | 'inactive' | 'pending' | 'invited';
+type CandidateStatus = 'invited' | 'in_progress' | 'active' | 'expired';
 
 export default function CandidateManagementPage() {
   const router = useRouter();
@@ -127,7 +127,7 @@ export default function CandidateManagementPage() {
   const handleCopyLoginLink = (candidate: User) => {
     const token = getMagicToken(candidate);
     if (!token) {
-      toast({ title: 'No Login Link', description: 'This candidate has no magic login token. Regenerate one.', variant: 'destructive' });
+      toast({ title: 'No Login Link', description: 'This student has no magic login token. Regenerate one.', variant: 'destructive' });
       return;
     }
     navigator.clipboard.writeText(getLoginLink(token));
@@ -140,7 +140,7 @@ export default function CandidateManagementPage() {
       const newToken = await generateMagicToken(candidate.id);
       // Send magic link email
       await sendMagicLinkEmail(candidate.email, candidate.first_name, newToken, window.location.origin);
-      toast({ title: 'Success', description: 'New login link generated and emailed to candidate.' });
+      toast({ title: 'Success', description: 'New login link generated and emailed to student.' });
       // Refresh the list to get updated metadata
       loadCandidates();
       // Update QR dialog if open
@@ -199,7 +199,7 @@ export default function CandidateManagementPage() {
       'State': candidate.state || '',
       'Country': candidate.country || '',
       'Zip Code': candidate.zip_code || '',
-          'Status': candidate.status || 'active',
+          'Status': candidate.status || 'invited',
       'Created At': new Date(candidate.created_at).toLocaleDateString(),
     }));
   };
@@ -211,7 +211,7 @@ export default function CandidateManagementPage() {
       const formattedData = formatCandidatesForExport(items);
 
       if (formattedData.length === 0) {
-        toast({ title: 'No Data', description: 'No candidates to export with current filters.', variant: 'destructive' });
+        toast({ title: 'No Data', description: 'No students to export with current filters.', variant: 'destructive' });
         return;
       }
 
@@ -233,13 +233,13 @@ export default function CandidateManagementPage() {
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `candidates_export_${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `students_export_${new Date().toISOString().split('T')[0]}.csv`;
       link.click();
       URL.revokeObjectURL(link.href);
 
-      toast({ title: 'Export Complete', description: `Exported ${formattedData.length} candidates to CSV.` });
+      toast({ title: 'Export Complete', description: `Exported ${formattedData.length} students to CSV.` });
     } catch (error) {
-      toast({ title: 'Export Failed', description: 'Failed to export candidates.', variant: 'destructive' });
+      toast({ title: 'Export Failed', description: 'Failed to export students.', variant: 'destructive' });
     } finally {
       setExporting(false);
     }
@@ -252,13 +252,13 @@ export default function CandidateManagementPage() {
       const formattedData = formatCandidatesForExport(items);
 
       if (formattedData.length === 0) {
-        toast({ title: 'No Data', description: 'No candidates to export with current filters.', variant: 'destructive' });
+        toast({ title: 'No Data', description: 'No students to export with current filters.', variant: 'destructive' });
         return;
       }
 
       const worksheet = XLSX.utils.json_to_sheet(formattedData);
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Candidates');
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Students');
 
       // Auto-size columns
       const colWidths = Object.keys(formattedData[0]).map(key => ({
@@ -266,11 +266,11 @@ export default function CandidateManagementPage() {
       }));
       worksheet['!cols'] = colWidths;
 
-      XLSX.writeFile(workbook, `candidates_export_${new Date().toISOString().split('T')[0]}.xlsx`);
+      XLSX.writeFile(workbook, `students_export_${new Date().toISOString().split('T')[0]}.xlsx`);
 
-      toast({ title: 'Export Complete', description: `Exported ${formattedData.length} candidates to Excel.` });
+      toast({ title: 'Export Complete', description: `Exported ${formattedData.length} students to Excel.` });
     } catch (error) {
-      toast({ title: 'Export Failed', description: 'Failed to export candidates.', variant: 'destructive' });
+      toast({ title: 'Export Failed', description: 'Failed to export students.', variant: 'destructive' });
     } finally {
       setExporting(false);
     }
@@ -294,7 +294,7 @@ export default function CandidateManagementPage() {
         'State': candidate.state || '',
         'Country': candidate.country || '',
         'Zip Code': candidate.zip_code || '',
-      'Status': candidate.status || 'active',
+      'Status': candidate.status || 'invited',
         'Created At': new Date(candidate.created_at).toLocaleDateString(),
       }));
 
@@ -315,13 +315,13 @@ export default function CandidateManagementPage() {
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `candidates_selected_${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `students_selected_${new Date().toISOString().split('T')[0]}.csv`;
       link.click();
       URL.revokeObjectURL(link.href);
 
-      toast({ title: 'Export Complete', description: `Exported ${formattedData.length} selected candidates to CSV.` });
+      toast({ title: 'Export Complete', description: `Exported ${formattedData.length} selected students to CSV.` });
     } catch (error) {
-      toast({ title: 'Export Failed', description: 'Failed to export candidates.', variant: 'destructive' });
+      toast({ title: 'Export Failed', description: 'Failed to export students.', variant: 'destructive' });
     } finally {
       setExporting(false);
     }
@@ -345,24 +345,24 @@ export default function CandidateManagementPage() {
         'State': candidate.state || '',
         'Country': candidate.country || '',
         'Zip Code': candidate.zip_code || '',
-        'Status': candidate.status || 'active',
+        'Status': candidate.status || 'invited',
         'Created At': new Date(candidate.created_at).toLocaleDateString(),
       }));
 
       const worksheet = XLSX.utils.json_to_sheet(formattedData);
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Candidates');
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Students');
 
       const colWidths = Object.keys(formattedData[0]).map(key => ({
         wch: Math.max(key.length, ...formattedData.map(row => String(row[key as keyof typeof row] || '').length))
       }));
       worksheet['!cols'] = colWidths;
 
-      XLSX.writeFile(workbook, `candidates_selected_${new Date().toISOString().split('T')[0]}.xlsx`);
+      XLSX.writeFile(workbook, `students_selected_${new Date().toISOString().split('T')[0]}.xlsx`);
 
-      toast({ title: 'Export Complete', description: `Exported ${formattedData.length} selected candidates to Excel.` });
+      toast({ title: 'Export Complete', description: `Exported ${formattedData.length} selected students to Excel.` });
     } catch (error) {
-      toast({ title: 'Export Failed', description: 'Failed to export candidates.', variant: 'destructive' });
+      toast({ title: 'Export Failed', description: 'Failed to export students.', variant: 'destructive' });
     } finally {
       setExporting(false);
     }
@@ -394,8 +394,8 @@ export default function CandidateManagementPage() {
           state: u.state || '',
           country: u.country || '',
           zip_code: u.zip_code || '',
-          user_type: 'candidate' as UserType,
-          status: (u.status || 'active') as CandidateStatus,
+          user_type: 'student' as UserType,
+          status: getCandidateStatus(u.status),
           metadata: (raw.metadata || raw.metadata_fields) as Record<string, unknown> | undefined,
           created_at: u.created_at,
         };
@@ -421,11 +421,11 @@ export default function CandidateManagementPage() {
       }
 
       console.error('Error loading candidates:', error);
-      toast({ title: 'Error', description: 'Failed to load candidates.', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Failed to load students.', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, search, statusFilter, dateFilter, toast]);
+  }, [dateFilter, page, pageSize, router, search, statusFilter, toast]);
 
   useEffect(() => {
     loadCandidates();
@@ -465,11 +465,11 @@ export default function CandidateManagementPage() {
     setSaving(true);
     try {
       await updateUser(userData.id, userData);
-      toast({ title: 'Success', description: 'Candidate updated successfully.' });
+      toast({ title: 'Success', description: 'Student updated successfully.' });
       setEditOpen(false);
       loadCandidates();
     } catch (error) {
-      toast({ title: 'Error', description: 'Failed to update candidate.', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Failed to update student.', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -480,17 +480,17 @@ export default function CandidateManagementPage() {
     setSaving(true);
     try {
       await deleteUser(deleteConfirm.id);
-      toast({ title: 'Success', description: 'Candidate deleted successfully.' });
+      toast({ title: 'Success', description: 'Student deleted successfully.' });
       setDeleteConfirm(null);
       loadCandidates();
     } catch (error) {
-      toast({ title: 'Error', description: 'Failed to delete candidate.', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Failed to delete student.', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleQuickStatusUpdate = async (user: User, newStatus: string) => {
+  const handleQuickStatusUpdate = async (user: User, newStatus: CandidateStatus) => {
     setSaving(true);
     try {
       await updateUser(user.id, { ...user, status: newStatus });
@@ -511,12 +511,12 @@ export default function CandidateManagementPage() {
       await bulkUpdateCandidates(Array.from(selectedIds), { status: bulkStatusUpdate });
       toast({
         title: 'Success',
-        description: `Updated ${selectedIds.size} candidates to ${bulkStatusUpdate}.`
+        description: `Updated ${selectedIds.size} students to ${bulkStatusUpdate}.`
       });
       setBulkStatusUpdate(null);
       loadCandidates();
     } catch (error) {
-      toast({ title: 'Error', description: 'Failed to update candidates.', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Failed to update students.', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -529,12 +529,12 @@ export default function CandidateManagementPage() {
       await bulkDeleteCandidates(Array.from(selectedIds));
       toast({
         title: 'Success',
-        description: `Deleted ${selectedIds.size} candidates.`
+        description: `Deleted ${selectedIds.size} students.`
       });
       setBulkDeleteConfirm(false);
       loadCandidates();
     } catch (error) {
-      toast({ title: 'Error', description: 'Failed to delete candidates.', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Failed to delete students.', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -550,28 +550,32 @@ export default function CandidateManagementPage() {
   const hasActiveFilters = search || statusFilter !== 'all' || dateFilter !== 'all';
 
   const statusColors: Record<CandidateStatus, string> = {
-    active: 'bg-success text-success-foreground',
-    pending: 'bg-warning text-warning-foreground',
-    inactive: 'bg-destructive/80 text-destructive-foreground',
     invited: 'bg-primary text-primary-foreground',
+    in_progress: 'bg-warning text-warning-foreground',
+    active: 'bg-success text-success-foreground',
+    expired: 'bg-destructive/80 text-destructive-foreground',
   };
 
   const statusIcons: Record<CandidateStatus, React.ReactNode> = {
-    active: <UserCheck className="w-3 h-3" />,
-    pending: <Clock className="w-3 h-3" />,
-    inactive: <UserX className="w-3 h-3" />,
     invited: <Link2 className="w-3 h-3" />,
+    in_progress: <Clock className="w-3 h-3" />,
+    active: <UserCheck className="w-3 h-3" />,
+    expired: <UserX className="w-3 h-3" />,
   };
 
   const getCandidateStatus = (value?: string): CandidateStatus => {
-    if (value === 'active' || value === 'inactive' || value === 'pending' || value === 'invited') {
+    if (value === 'pending') return 'in_progress';
+    if (value === 'inactive') return 'expired';
+    if (value === 'activated') return 'active';
+    if (value === 'invited' || value === 'in_progress' || value === 'active' || value === 'expired') {
       return value;
     }
-    return 'active';
+    return 'invited';
   };
 
   const getStatusLabel = (value?: string) => {
     const status = getCandidateStatus(value);
+    if (status === 'in_progress') return 'In Progress';
     return status.charAt(0).toUpperCase() + status.slice(1);
   };
 
@@ -585,8 +589,8 @@ export default function CandidateManagementPage() {
       {/* Header */}
       <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-foreground">Candidate Management</h1>
-          <p className="text-muted-foreground mt-1">Manage and track uploaded candidates</p>
+          <h1 className="text-2xl lg:text-3xl font-bold text-foreground">Student Management</h1>
+          <p className="text-muted-foreground mt-1">Manage and track uploaded students</p>
         </div>
         <div className="flex items-center gap-2">
           {/* Export Dropdown */}
@@ -638,7 +642,7 @@ export default function CandidateManagementPage() {
       )}
 
       {/* Stats Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
         <Card className="border-border">
           <CardContent className="p-4 flex items-center gap-3">
             <div className="p-2 rounded-lg bg-primary/10">
@@ -646,20 +650,7 @@ export default function CandidateManagementPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-foreground">{total}</p>
-              <p className="text-xs text-muted-foreground">Total Candidates</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-border">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-success/10">
-              <UserCheck className="w-5 h-5 text-success" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-foreground">
-                {candidates.filter(c => c.status === 'active').length}
-              </p>
-              <p className="text-xs text-muted-foreground">Active</p>
+              <p className="text-xs text-muted-foreground">Total Students</p>
             </div>
           </CardContent>
         </Card>
@@ -670,9 +661,35 @@ export default function CandidateManagementPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-foreground">
-                {candidates.filter(c => c.status === 'invited').length}
+                {candidates.filter(c => getCandidateStatus(c.status) === 'invited').length}
               </p>
               <p className="text-xs text-muted-foreground">Invited</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-border">
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-warning/10">
+              <Clock className="w-5 h-5 text-warning" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-foreground">
+                {candidates.filter(c => getCandidateStatus(c.status) === 'in_progress').length}
+              </p>
+              <p className="text-xs text-muted-foreground">In Progress</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-border">
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-success/10">
+              <UserCheck className="w-5 h-5 text-success" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-foreground">
+                {candidates.filter(c => getCandidateStatus(c.status) === 'active').length}
+              </p>
+              <p className="text-xs text-muted-foreground">Active</p>
             </div>
           </CardContent>
         </Card>
@@ -683,9 +700,9 @@ export default function CandidateManagementPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-foreground">
-                {candidates.filter(c => c.status === 'inactive').length}
+                {candidates.filter(c => getCandidateStatus(c.status) === 'expired').length}
               </p>
-              <p className="text-xs text-muted-foreground">Inactive</p>
+              <p className="text-xs text-muted-foreground">Expired</p>
             </div>
           </CardContent>
         </Card>
@@ -710,16 +727,16 @@ export default function CandidateManagementPage() {
 
               {/* Status Filter */}
               <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v as StatusFilter); setPage(1); }}>
-                <SelectTrigger className="w-[130px]">
+                <SelectTrigger className="w-[160px]">
                   <Filter className="w-4 h-4 mr-2" />
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent className="bg-popover z-50">
                   <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
                   <SelectItem value="invited">Invited</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
+                  <SelectItem value="in_progress">In Progress</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="expired">Expired</SelectItem>
                 </SelectContent>
               </Select>
 
@@ -766,21 +783,21 @@ export default function CandidateManagementPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="bg-popover z-50">
-                    <DropdownMenuItem onClick={() => setBulkStatusUpdate('active')}>
-                      <UserCheck className="w-4 h-4 mr-2 text-success" />
-                      Set Active
-                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setBulkStatusUpdate('invited')}>
                       <Link2 className="w-4 h-4 mr-2 text-primary" />
                       Set Invited
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setBulkStatusUpdate('pending')}>
+                    <DropdownMenuItem onClick={() => setBulkStatusUpdate('in_progress')}>
                       <Clock className="w-4 h-4 mr-2 text-warning" />
-                      Set Pending
+                      Set In Progress
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setBulkStatusUpdate('inactive')}>
+                    <DropdownMenuItem onClick={() => setBulkStatusUpdate('active')}>
+                      <UserCheck className="w-4 h-4 mr-2 text-success" />
+                      Set Active
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setBulkStatusUpdate('expired')}>
                       <UserX className="w-4 h-4 mr-2 text-muted-foreground" />
-                      Set Inactive
+                      Set Expired
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -830,13 +847,13 @@ export default function CandidateManagementPage() {
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-12">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
-                      <p className="text-muted-foreground mt-2">Loading candidates...</p>
+                      <p className="text-muted-foreground mt-2">Loading students...</p>
                     </TableCell>
                   </TableRow>
                 ) : candidates.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
-                      {hasActiveFilters ? 'No candidates match your filters' : 'No candidates found'}
+                      {hasActiveFilters ? 'No students match your filters' : 'No students found'}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -900,21 +917,21 @@ export default function CandidateManagementPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent className="bg-popover z-50">
-                            <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'active')}>
-                              <UserCheck className="w-4 h-4 mr-2 text-success" />
-                              Active
-                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'invited')}>
                               <Link2 className="w-4 h-4 mr-2 text-primary" />
                               Invited
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'pending')}>
+                            <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'in_progress')}>
                               <Clock className="w-4 h-4 mr-2 text-warning" />
-                              Pending
+                              In Progress
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'inactive')}>
+                            <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'active')}>
+                              <UserCheck className="w-4 h-4 mr-2 text-success" />
+                              Active
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleQuickStatusUpdate(candidate, 'expired')}>
                               <UserX className="w-4 h-4 mr-2" />
-                              Inactive
+                              Expired
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -960,7 +977,7 @@ export default function CandidateManagementPage() {
           {/* Pagination */}
           <div className="flex items-center justify-between px-4 py-4 border-t border-border">
             <p className="text-sm text-muted-foreground">
-              Showing {Math.min((page - 1) * pageSize + 1, total)} to {Math.min(page * pageSize, total)} of {total} candidates
+              Showing {Math.min((page - 1) * pageSize + 1, total)} to {Math.min(page * pageSize, total)} of {total} students
             </p>
             <div className="flex items-center gap-2">
               <Button
@@ -1008,7 +1025,7 @@ export default function CandidateManagementPage() {
       <AlertDialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Candidate</AlertDialogTitle>
+            <AlertDialogTitle>Delete Student</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete {deleteConfirm?.first_name} {deleteConfirm?.last_name}? This action cannot be undone.
             </AlertDialogDescription>
@@ -1030,9 +1047,9 @@ export default function CandidateManagementPage() {
       <AlertDialog open={bulkDeleteConfirm} onOpenChange={setBulkDeleteConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {selectedIds.size} Candidates</AlertDialogTitle>
+            <AlertDialogTitle>Delete {selectedIds.size} Students</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete {selectedIds.size} selected candidates? This action cannot be undone.
+              Are you sure you want to delete {selectedIds.size} selected students? This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1052,9 +1069,9 @@ export default function CandidateManagementPage() {
       <AlertDialog open={!!bulkStatusUpdate} onOpenChange={() => setBulkStatusUpdate(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Update {selectedIds.size} Candidates</AlertDialogTitle>
+            <AlertDialogTitle>Update {selectedIds.size} Students</AlertDialogTitle>
             <AlertDialogDescription>
-              Set status to "{bulkStatusUpdate}" for {selectedIds.size} selected candidates?
+              Set status to "{bulkStatusUpdate}" for {selectedIds.size} selected students?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -153,7 +153,7 @@ export default function BusinessDashboardPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl lg:text-3xl font-bold text-foreground">Business Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Resume upload statistics and candidate management</p>
+          <p className="text-muted-foreground mt-1">Resume upload statistics and student management</p>
         </div>
         <Button 
           variant="outline" 
@@ -189,7 +189,7 @@ export default function BusinessDashboardPage() {
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Candidates Created</p>
+                <p className="text-sm font-medium text-muted-foreground">Students Created</p>
                 <p className="text-3xl font-bold text-success mt-1">{stats?.successCount || 0}</p>
               </div>
               <div className="w-12 h-12 rounded-xl bg-success/10 flex items-center justify-center">
@@ -343,7 +343,7 @@ export default function BusinessDashboardPage() {
               <TableHeader>
                 <TableRow className="bg-muted/30 hover:bg-muted/30">
                   <TableHead className="font-semibold">Filename</TableHead>
-                  <TableHead className="font-semibold">Candidate</TableHead>
+                  <TableHead className="font-semibold">Student</TableHead>
                   <TableHead className="font-semibold">Email</TableHead>
                   <TableHead className="font-semibold text-center">Status</TableHead>
                   <TableHead className="font-semibold">Date</TableHead>

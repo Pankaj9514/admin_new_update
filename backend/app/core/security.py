@@ -5,6 +5,7 @@ from passlib.context import CryptContext
 from fastapi.security import OAuth2PasswordBearer
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from app.database import get_db
 from app.models import models
 from app.core.config import settings
@@ -16,6 +17,10 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/login")
+ADMIN_USER_TYPE = "admin"
+PRINCIPAL_USER_TYPE = "principal"
+TEACHER_USER_TYPE = "teacher"
+STAFF_USER_TYPES = {ADMIN_USER_TYPE, PRINCIPAL_USER_TYPE, TEACHER_USER_TYPE}
 
 DEFAULT_TENANT_SLUG = "default"
 DEFAULT_TENANT_NAME = "Default University"
@@ -81,3 +86,70 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 
 def get_current_tenant_id(current_user: models.User = Depends(get_current_user)) -> int:
     return int(current_user.tenant_id)
+
+
+def is_admin_user(user: models.User | None) -> bool:
+    if not user:
+        return False
+    return str(user.user_type or "").strip().lower() == ADMIN_USER_TYPE
+
+
+def is_staff_user(user: models.User | None) -> bool:
+    if not user:
+        return False
+    return str(user.user_type or "").strip().lower() in STAFF_USER_TYPES
+
+
+def _tenant_has_admin(db: Session, tenant_id: int, exclude_user_id: int | None = None) -> bool:
+    query = db.query(models.User.id).filter(
+        models.User.tenant_id == tenant_id,
+        func.lower(func.coalesce(models.User.user_type, "")) == ADMIN_USER_TYPE,
+    )
+    if exclude_user_id is not None:
+        query = query.filter(models.User.id != exclude_user_id)
+    return query.first() is not None
+
+
+def ensure_tenant_admin_exists(db: Session, user: models.User) -> models.User:
+    """
+    Bootstrap fallback:
+    If a tenant has no admin at all, promote the current authenticated user to admin.
+    This prevents complete admin lockout for dashboard/settings APIs.
+    """
+    user = ensure_user_tenant(db, user)
+    if is_admin_user(user):
+        return user
+    if _tenant_has_admin(db, int(user.tenant_id), exclude_user_id=int(user.id)):
+        return user
+
+    user.user_type = ADMIN_USER_TYPE
+    if str(user.status or "").strip().lower() in {"invited", "pending", "inactive", "expired"}:
+        user.status = "active"
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def get_current_admin(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> models.User:
+    current_user = ensure_tenant_admin_exists(db, current_user)
+    if not is_admin_user(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access is required for this resource",
+        )
+    return current_user
+
+
+def get_current_staff(
+    current_user: models.User = Depends(get_current_user),
+) -> models.User:
+    if not is_staff_user(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Staff access is required for this resource",
+        )
+    return current_user

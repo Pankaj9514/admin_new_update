@@ -4,6 +4,7 @@ import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi_cache import FastAPICache
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.clerk import clerk_is_configured, send_clerk_invitation
@@ -13,6 +14,7 @@ from app.core.security import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
     create_access_token,
     ensure_user_tenant,
+    get_current_admin,
     get_or_create_default_tenant,
     hash_password,
     verify_password,
@@ -22,6 +24,133 @@ from app.models import models
 from app.schemas.schemas import LoginRequest
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+STUDENT_USER_TYPE = "student"
+LEGACY_STUDENT_USER_TYPE = "candidate"
+
+# BRD v2 requires magic links to remain valid for 7 days.
+MAGIC_TOKEN_TTL_DAYS = 7
+MAGIC_TOKEN_TTL_MINUTES = MAGIC_TOKEN_TTL_DAYS * 24 * 60
+PASSWORD_RESET_TTL_MINUTES = 30
+EMAIL_VERIFICATION_TTL_MINUTES = 24 * 60
+
+
+def _clear_cache() -> None:
+    try:
+        FastAPICache.clear(namespace="fastapi-cache")
+    except Exception:
+        return
+
+
+def _to_auth_user_payload(user: models.User) -> Dict[str, Any]:
+    normalized_user_type = str(user.user_type or "").strip().lower()
+    public_user_type = STUDENT_USER_TYPE if normalized_user_type in {STUDENT_USER_TYPE, LEGACY_STUDENT_USER_TYPE} else normalized_user_type
+    return {
+        "id": user.id,
+        "username": user.email.split("@")[0] if user.email else "user",
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "email": user.email,
+        "role": public_user_type,
+        "user_type": public_user_type,
+        "tenant_id": user.tenant_id,
+    }
+
+
+def _issue_access_token(user: models.User) -> str:
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    return create_access_token(
+        data={"sub": user.email, "tenant_id": user.tenant_id},
+        expires_delta=access_token_expires,
+    )
+
+
+def _create_magic_token(
+    db: Session,
+    *,
+    email: str,
+    tenant_id: int | None,
+    expires_in_minutes: int = MAGIC_TOKEN_TTL_MINUTES,
+) -> str:
+    token = str(uuid.uuid4())
+    expires_at = datetime.utcnow() + timedelta(minutes=expires_in_minutes)
+    db.add(models.MagicToken(token=token, email=email, tenant_id=tenant_id, expires_at=expires_at))
+    return token
+
+
+def _get_valid_magic_token(db: Session, token: str, invalid_detail: str) -> models.MagicToken:
+    magic_token = (
+        db.query(models.MagicToken)
+        .filter(
+            models.MagicToken.token == token,
+            models.MagicToken.expires_at > datetime.utcnow(),
+        )
+        .first()
+    )
+    if not magic_token:
+        raise HTTPException(status_code=400, detail=invalid_detail)
+    return magic_token
+
+
+def _queue_magic_email(
+    *,
+    background_tasks: BackgroundTasks,
+    email: str,
+    display_name: str,
+    token: str,
+    subject: str,
+    body: str,
+    cta_url: str,
+    source: str,
+) -> str:
+    email_provider = "internal_email"
+    if clerk_is_configured():
+        email_provider = "clerk"
+        background_tasks.add_task(
+            send_clerk_invitation,
+            email,
+            {"source": source, "invited": True},
+            settings.CLERK_REDIRECT_URL,
+            {
+                "subject": subject,
+                "body": body,
+                "name": display_name,
+                "cta_url": cta_url,
+                "cta_label": "Access Dashboard",
+            },
+        )
+    else:
+        background_tasks.add_task(send_email, email, subject, body, display_name, cta_url, "Access Dashboard")
+    return email_provider
+
+
+def _candidate_status_after_magic_click(user: models.User) -> str:
+    onboarding = dict(user.onboarding or {})
+    if bool(onboarding.get("onboarding_completed")):
+        return "active"
+    try:
+        onboarding_step = int(onboarding.get("onboarding_step") or 0)
+    except (TypeError, ValueError):
+        onboarding_step = 0
+    return "in_progress" if onboarding_step > 0 else "activated"
+
+
+def _is_student_user(user: models.User | None) -> bool:
+    if not user:
+        return False
+    normalized = str(user.user_type or "").strip().lower()
+    return normalized in {STUDENT_USER_TYPE, LEGACY_STUDENT_USER_TYPE}
+
+
+def _tenant_has_admin(db: Session, tenant_id: int) -> bool:
+    return (
+        db.query(models.User.id)
+        .filter(
+            models.User.tenant_id == tenant_id,
+            func.lower(func.coalesce(models.User.user_type, "")) == "admin",
+        )
+        .first()
+        is not None
+    )
 
 
 @router.post("/login")
@@ -36,24 +165,11 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
         )
 
     user = ensure_user_tenant(db, user)
-
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={"sub": user.email, "tenant_id": user.tenant_id},
-        expires_delta=access_token_expires,
-    )
+    access_token = _issue_access_token(user)
 
     return {
         "success": True,
-        "user": {
-            "id": user.id,
-            "username": user.email.split("@")[0],
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-            "email": user.email,
-            "role": user.user_type,
-            "tenant_id": user.tenant_id,
-        },
+        "user": _to_auth_user_payload(user),
         "token": access_token,
     }
 
@@ -74,39 +190,28 @@ def signup(req: Dict[str, Any], db: Session = Depends(get_db)):
 
     default_tenant = get_or_create_default_tenant(db)
 
+    user_type = STUDENT_USER_TYPE if _tenant_has_admin(db, int(default_tenant.id)) else "admin"
+
     new_user = models.User(
         tenant_id=default_tenant.id,
         first_name=first_name,
         last_name=last_name,
         email=email,
         password_hash=hash_password(password),
-        user_type="candidate",
+        user_type=user_type,
         status="active",
     )
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
 
-    FastAPICache.clear(namespace="fastapi-cache")
-
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={"sub": new_user.email, "tenant_id": new_user.tenant_id},
-        expires_delta=access_token_expires,
-    )
+    _clear_cache()
+    access_token = _issue_access_token(new_user)
 
     return {
         "success": True,
         "token": access_token,
-        "user": {
-            "id": new_user.id,
-            "username": new_user.email.split("@")[0],
-            "email": new_user.email,
-            "first_name": new_user.first_name,
-            "last_name": new_user.last_name,
-            "role": new_user.user_type,
-            "tenant_id": new_user.tenant_id,
-        },
+        "user": _to_auth_user_payload(new_user),
     }
 
 
@@ -128,47 +233,46 @@ def generate_magic_link(req: Dict[str, str], background_tasks: BackgroundTasks, 
             tenant_id=default_tenant.id,
             first_name=display_name,
             email=email,
-            user_type="candidate",
-            status="active",
+            user_type=STUDENT_USER_TYPE,
+            status="invited",
             password_hash=hash_password(str(uuid.uuid4())),
         )
         db.add(user)
         db.commit()
         db.refresh(user)
 
-    token = str(uuid.uuid4())
-    expires_at = datetime.utcnow() + timedelta(minutes=15)
-    magic_token = models.MagicToken(token=token, email=email, tenant_id=user.tenant_id, expires_at=expires_at)
-    db.add(magic_token)
+    token = _create_magic_token(db, email=email, tenant_id=user.tenant_id, expires_in_minutes=MAGIC_TOKEN_TTL_MINUTES)
+    if _is_student_user(user) and (user.status or "").strip().lower() != "active":
+        metadata = dict(user.metadata_fields or {})
+        invited_at = datetime.utcnow()
+        metadata["magic_token"] = token
+        metadata["invited"] = True
+        metadata["invited_at"] = invited_at.isoformat()
+        metadata["magic_link_expires_at"] = (invited_at + timedelta(days=MAGIC_TOKEN_TTL_DAYS)).isoformat()
+        metadata.pop("magic_link_clicked_at", None)
+        metadata.pop("activated_at", None)
+        metadata.pop("magic_link_expired_at", None)
+        user.metadata_fields = metadata
+        user.status = "invited"
+        db.add(user)
     db.commit()
 
     login_url = f"{settings.FRONTEND_URL}/magic-login?token={token}"
-    email_provider = "internal_email"
     subject = "Your Magic Login Link"
     body = (
         f"Hello,\n\nUse the link below to log in to your dashboard:\n\n{login_url}\n\n"
-        f"This link is for {display_name} ({email}). It expires in 15 minutes."
+        f"This link is for {display_name} ({email}). It expires in {MAGIC_TOKEN_TTL_DAYS} days."
     )
-    if clerk_is_configured():
-        email_provider = "clerk"
-        background_tasks.add_task(
-            send_clerk_invitation,
-            email,
-            {
-                "source": "magic_link_login",
-                "invited": True,
-            },
-            settings.CLERK_REDIRECT_URL,
-            {
-                "subject": subject,
-                "body": body,
-                "name": display_name,
-                "cta_url": login_url,
-                "cta_label": "Access Dashboard",
-            },
-        )
-    else:
-        background_tasks.add_task(send_email, email, subject, body)
+    email_provider = _queue_magic_email(
+        background_tasks=background_tasks,
+        email=email,
+        display_name=display_name,
+        token=token,
+        subject=subject,
+        body=body,
+        cta_url=login_url,
+        source="magic_link_login",
+    )
 
     return {
         "success": True,
@@ -179,19 +283,120 @@ def generate_magic_link(req: Dict[str, str], background_tasks: BackgroundTasks, 
     }
 
 
+@router.post("/forgot-password")
+def forgot_password(req: Dict[str, str], background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    email = (req.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required")
+
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if not user:
+        return {
+            "success": True,
+            "message": "If an account exists with this email, you will receive a reset link.",
+        }
+
+    user = ensure_user_tenant(db, user)
+    display_name = (user.first_name or user.email.split("@")[0] if user.email else "User").strip()
+    reset_token = _create_magic_token(
+        db,
+        email=user.email,
+        tenant_id=user.tenant_id,
+        expires_in_minutes=PASSWORD_RESET_TTL_MINUTES,
+    )
+    db.commit()
+
+    reset_url = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}"
+    subject = "Reset your password"
+    body = (
+        f"Hello {display_name},\n\nUse the link below to reset your password:\n\n{reset_url}\n\n"
+        "This link expires in 30 minutes."
+    )
+    background_tasks.add_task(send_email, user.email, subject, body, display_name, reset_url, "Reset Password")
+
+    return {
+        "success": True,
+        "message": "Password reset link generated.",
+        "reset_token": reset_token,
+        "email": user.email,
+        "first_name": display_name,
+    }
+
+
+@router.post("/reset-password")
+def reset_password(req: Dict[str, str], db: Session = Depends(get_db)):
+    reset_token = (req.get("reset_token") or "").strip()
+    new_password = (req.get("new_password") or req.get("password") or "").strip()
+
+    if not reset_token:
+        raise HTTPException(status_code=400, detail="Reset token is required")
+    if not new_password:
+        raise HTTPException(status_code=400, detail="New password is required")
+    if len(new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+
+    magic_token = _get_valid_magic_token(db, reset_token, "Invalid or expired reset link")
+
+    user_query = db.query(models.User).filter(models.User.email == magic_token.email)
+    if magic_token.tenant_id:
+        user_query = user_query.filter(models.User.tenant_id == magic_token.tenant_id)
+    user = user_query.first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    user = ensure_user_tenant(db, user)
+    user.password_hash = hash_password(new_password)
+    db.add(user)
+    db.delete(magic_token)
+    db.commit()
+
+    _clear_cache()
+    return {"success": True, "message": "Password updated successfully"}
+
+
+@router.post("/resend-verification")
+def resend_verification(req: Dict[str, str], background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    email = (req.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="Email is required")
+
+    user = db.query(models.User).filter(models.User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    user = ensure_user_tenant(db, user)
+    display_name = (user.first_name or user.email.split("@")[0] if user.email else "User").strip()
+    verification_token = _create_magic_token(
+        db,
+        email=user.email,
+        tenant_id=user.tenant_id,
+        expires_in_minutes=EMAIL_VERIFICATION_TTL_MINUTES,
+    )
+    db.commit()
+
+    verify_url = f"{settings.FRONTEND_URL}/verify-email?token={verification_token}&email={user.email}"
+    subject = "Verify your email"
+    body = (
+        f"Hello {display_name},\n\nUse the link below to verify your email and continue:\n\n{verify_url}\n\n"
+        "This link expires in 24 hours."
+    )
+    background_tasks.add_task(send_email, user.email, subject, body, display_name, verify_url, "Verify Email")
+
+    return {
+        "success": True,
+        "verification_token": verification_token,
+        "first_name": display_name or "User",
+    }
+
+
 @router.get("/verify-magic-link")
 def verify_magic_link(token: str, db: Session = Depends(get_db)):
-    magic_token = (
-        db.query(models.MagicToken)
-        .filter(
-            models.MagicToken.token == token,
-            models.MagicToken.expires_at > datetime.utcnow(),
-        )
-        .first()
-    )
-
+    magic_token = db.query(models.MagicToken).filter(models.MagicToken.token == token).first()
     if not magic_token:
         raise HTTPException(status_code=400, detail="Invalid or expired magic link")
+
+    now = datetime.utcnow()
+    is_expired = bool(magic_token.expires_at and magic_token.expires_at <= now)
 
     user_query = db.query(models.User).filter(models.User.email == magic_token.email)
     if magic_token.tenant_id:
@@ -202,11 +407,28 @@ def verify_magic_link(token: str, db: Session = Depends(get_db)):
 
     user = ensure_user_tenant(db, user)
 
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={"sub": user.email, "tenant_id": user.tenant_id},
-        expires_delta=access_token_expires,
-    )
+    if is_expired:
+        if _is_student_user(user):
+            metadata = dict(user.metadata_fields or {})
+            metadata["magic_link_expired_at"] = now.isoformat()
+            user.metadata_fields = metadata
+            if (user.status or "").strip().lower() in {"invited", "activated", "in_progress"}:
+                user.status = "expired"
+            db.add(user)
+        db.delete(magic_token)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Invalid or expired magic link")
+
+    if _is_student_user(user):
+        metadata = dict(user.metadata_fields or {})
+        metadata["magic_link_clicked_at"] = now.isoformat()
+        metadata["activated_at"] = now.isoformat()
+        metadata.pop("magic_link_expired_at", None)
+        user.metadata_fields = metadata
+        user.status = _candidate_status_after_magic_click(user)
+        db.add(user)
+
+    access_token = _issue_access_token(user)
 
     db.delete(magic_token)
     db.commit()
@@ -214,11 +436,64 @@ def verify_magic_link(token: str, db: Session = Depends(get_db)):
     return {
         "success": True,
         "token": access_token,
-        "user": {
-            "id": user.id,
-            "email": user.email,
-            "first_name": user.first_name,
-            "role": user.user_type,
-            "tenant_id": user.tenant_id,
-        },
+        "user": _to_auth_user_payload(user),
     }
+
+
+@router.get("/verify-email")
+def verify_email(token: str, db: Session = Depends(get_db)):
+    magic_token = _get_valid_magic_token(db, token, "Invalid or expired verification link")
+
+    user_query = db.query(models.User).filter(models.User.email == magic_token.email)
+    if magic_token.tenant_id:
+        user_query = user_query.filter(models.User.tenant_id == magic_token.tenant_id)
+    user = user_query.first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    user = ensure_user_tenant(db, user)
+    access_token = _issue_access_token(user)
+
+    db.delete(magic_token)
+    db.commit()
+
+    return {
+        "success": True,
+        "token": access_token,
+        "user": _to_auth_user_payload(user),
+    }
+
+
+@router.post("/generate-token/{user_id}")
+def generate_token_for_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_admin),
+):
+    tenant_id = int(current_user.tenant_id)
+    user = (
+        db.query(models.User)
+        .filter(models.User.id == user_id, models.User.tenant_id == tenant_id)
+        .first()
+    )
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    token = _create_magic_token(db, email=user.email, tenant_id=tenant_id, expires_in_minutes=MAGIC_TOKEN_TTL_MINUTES)
+
+    metadata = dict(user.metadata_fields or {})
+    invited_at = datetime.utcnow()
+    metadata["magic_token"] = token
+    metadata["invited"] = True
+    metadata["invited_at"] = invited_at.isoformat()
+    metadata["magic_link_expires_at"] = (invited_at + timedelta(days=MAGIC_TOKEN_TTL_DAYS)).isoformat()
+    metadata.pop("magic_link_clicked_at", None)
+    metadata.pop("activated_at", None)
+    metadata.pop("magic_link_expired_at", None)
+    user.metadata_fields = metadata
+    user.status = "invited"
+    db.add(user)
+    db.commit()
+
+    _clear_cache()
+    return {"success": True, "token": token, "user_id": user.id}

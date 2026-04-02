@@ -17,7 +17,12 @@ export const metadata: Metadata = {
     title: "GrowQR Admin Dashboard",
     description: "User Admin Hub",
     icons: {
-        icon: "/favicon.png",
+        icon: [
+            { url: "/favicon.ico?v=20260402" },
+            { url: "/favicon.png?v=20260402", type: "image/png" },
+        ],
+        shortcut: "/favicon.ico?v=20260402",
+        apple: "/favicon.png?v=20260402",
     },
 };
 

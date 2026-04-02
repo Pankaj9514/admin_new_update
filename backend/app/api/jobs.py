@@ -14,10 +14,10 @@ from app.core.mail import send_email
 from app.core.clerk import send_clerk_invitation, clerk_is_configured
 from app.core.config import settings
 from app.core.resume_parser import ResumeParser
-from app.core.security import get_current_user
+from app.core.security import get_current_admin
 from fastapi_cache import FastAPICache
 
-router = APIRouter(prefix="/api/resumes", tags=["jobs"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/resumes", tags=["jobs"], dependencies=[Depends(get_current_admin)])
 
 
 @router.post('/bulk-upload')
@@ -25,7 +25,7 @@ async def bulk_resume_upload(
     background_tasks: BackgroundTasks,
     files: List[UploadFile] = File(...),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = int(current_user.tenant_id)
     results = []
@@ -171,8 +171,9 @@ async def bulk_resume_upload(
                     "filename": filename,
                     "candidate_name": parsed.get("name") or "",
                     "email": parsed.get("email") or "",
-                    "phone": parsed.get("phone") or "",
-                    "address": parsed.get("address") or "",
+                    # Keep PDF onboarding strict: only trust name + email extraction.
+                    "phone": "",
+                    "address": "",
                     "resume_content": content,
                 }]
             except Exception as exc:
@@ -246,7 +247,7 @@ async def bulk_resume_upload(
             city, state, country = split_location(address)
 
             token = str(uuid.uuid4())
-            expires_at = datetime.utcnow() + timedelta(minutes=15)
+            expires_at = datetime.utcnow() + timedelta(days=7)
             db.add(models.MagicToken(token=token, email=email, tenant_id=tenant_id, expires_at=expires_at))
 
             existing = (
@@ -270,9 +271,14 @@ async def bulk_resume_upload(
                     existing.country = country
 
                 metadata = dict(existing.metadata_fields or {})
+                invited_at = datetime.utcnow()
                 metadata["magic_token"] = token
                 metadata["invited"] = True
-                metadata["invited_at"] = datetime.utcnow().isoformat()
+                metadata["invited_at"] = invited_at.isoformat()
+                metadata["magic_link_expires_at"] = (invited_at + timedelta(days=7)).isoformat()
+                metadata.pop("magic_link_clicked_at", None)
+                metadata.pop("activated_at", None)
+                metadata.pop("magic_link_expired_at", None)
                 existing.metadata_fields = metadata
 
                 display_name = f"{existing.first_name} {existing.last_name or ''}".strip()
@@ -334,7 +340,7 @@ async def bulk_resume_upload(
                 city=city or None,
                 state=state or None,
                 country=country or None,
-                user_type="candidate",
+                user_type="student",
                 status="invited",
                 resume=resume_payload,
             )
@@ -342,9 +348,14 @@ async def bulk_resume_upload(
             db.flush()
 
             metadata = dict(user.metadata_fields or {})
+            invited_at = datetime.utcnow()
             metadata["magic_token"] = token
             metadata["invited"] = True
-            metadata["invited_at"] = datetime.utcnow().isoformat()
+            metadata["invited_at"] = invited_at.isoformat()
+            metadata["magic_link_expires_at"] = (invited_at + timedelta(days=7)).isoformat()
+            metadata.pop("magic_link_clicked_at", None)
+            metadata.pop("activated_at", None)
+            metadata.pop("magic_link_expired_at", None)
             user.metadata_fields = metadata
 
             display_name = f"{user.first_name} {user.last_name or ''}".strip()

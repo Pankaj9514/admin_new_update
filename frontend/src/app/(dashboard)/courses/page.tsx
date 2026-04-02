@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, useMemo, useState } from "react";
+import { type ChangeEvent, useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -14,7 +14,6 @@ import {
   Download,
   Eye,
   FileUp,
-  FileSignature,
   FileText,
   Files,
   Plus,
@@ -23,349 +22,27 @@ import {
   Sparkles,
   Trash2,
   Upload,
-  Users,
   Workflow,
   X,
   XCircle,
 } from "lucide-react";
-
-type CourseCategory = "DEVELOPMENTS" | "DESIGN" | "MARKETING" | "DATA SCIENCE";
-
-type Course = {
-  id: number;
-  title: string;
-  category: CourseCategory;
-  rating: number;
-  students: string;
-  price: string;
-  image: string;
-};
-
-const courses: Course[] = [
-  {
-    id: 1,
-    title: "Complete Blender Creator: Learn 3D Modelling for Beginners",
-    category: "DEVELOPMENTS",
-    rating: 3.5,
-    students: "435,671",
-    price: "$16.00",
-    image: "https://images.unsplash.com/photo-1593642632559-0c6d3fc62b89?w=1200&h=700&fit=crop&crop=center",
-  },
-  {
-    id: 2,
-    title: "SQLBG 2025 for NEWBS: Weekender Crash Course",
-    category: "DEVELOPMENTS",
-    rating: 4.5,
-    students: "435,671",
-    price: "$13.00",
-    image: "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=1200&h=700&fit=crop&crop=faces",
-  },
-  {
-    id: 3,
-    title: "SEO 2021: Complete SEO Training + SEO for WordPress Websites",
-    category: "DEVELOPMENTS",
-    rating: 4.5,
-    students: "435,671",
-    price: "$13.00",
-    image: "https://images.unsplash.com/photo-1521737604893-d14cc237f11d?w=1200&h=700&fit=crop&crop=faces",
-  },
-  {
-    id: 4,
-    title: "Graphic Design Masterclass - Learn about great Design",
-    category: "DESIGN",
-    rating: 3.5,
-    students: "312,489",
-    price: "$18.00",
-    image: "https://images.unsplash.com/photo-1517048676732-d65bc937f952?w=1200&h=700&fit=crop&crop=faces",
-  },
-  {
-    id: 5,
-    title: "[NEW] Ultimate AWS Certified Cloud Practitioner - 2021",
-    category: "DEVELOPMENTS",
-    rating: 4.5,
-    students: "289,341",
-    price: "$14.00",
-    image: "https://images.unsplash.com/photo-1529070538774-1843cb3265df?w=1200&h=700&fit=crop&crop=faces",
-  },
-  {
-    id: 6,
-    title: "2021 Complete Python Bootcamp From Zero to Hero in Python",
-    category: "DEVELOPMENTS",
-    rating: 4.5,
-    students: "523,190",
-    price: "$15.00",
-    image: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?w=1200&h=700&fit=crop&crop=center",
-  },
-  {
-    id: 7,
-    title: "The Complete JavaScript Course 2025: From Zero to Expert!",
-    category: "DEVELOPMENTS",
-    rating: 4.8,
-    students: "678,234",
-    price: "$17.00",
-    image: "https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=1200&h=700&fit=crop&crop=center",
-  },
-  {
-    id: 8,
-    title: "Adobe Photoshop CC – Essentials Training Course",
-    category: "DESIGN",
-    rating: 4.2,
-    students: "198,765",
-    price: "$12.00",
-    image: "https://images.unsplash.com/photo-1516321497487-e288fb19713f?w=1200&h=700&fit=crop&crop=center",
-  },
-  {
-    id: 9,
-    title: "React - The Complete Guide 2025 (incl. React Router & Redux)",
-    category: "DEVELOPMENTS",
-    rating: 4.7,
-    students: "754,882",
-    price: "$19.00",
-    image: "https://images.unsplash.com/photo-1633356122544-f134324a6cee?w=1200&h=700&fit=crop&crop=center",
-  },
-  {
-    id: 10,
-    title: "The Complete Digital Marketing Course - 12 Courses in 1",
-    category: "MARKETING",
-    rating: 4.3,
-    students: "412,003",
-    price: "$11.00",
-    image: "https://images.unsplash.com/photo-1557838923-2985c318be48?w=1200&h=700&fit=crop&crop=center",
-  },
-  {
-    id: 11,
-    title: "Machine Learning A-Z: AI, Python & R + ChatGPT Bonus",
-    category: "DATA SCIENCE",
-    rating: 4.6,
-    students: "867,441",
-    price: "$20.00",
-    image: "https://images.unsplash.com/photo-1526379095098-d400fd0bf935?w=1200&h=700&fit=crop&crop=center",
-  },
-  {
-    id: 12,
-    title: "iOS & Swift - The Complete iOS App Development Bootcamp",
-    category: "DEVELOPMENTS",
-    rating: 4.8,
-    students: "340,215",
-    price: "$16.00",
-    image: "https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?w=1200&h=700&fit=crop&crop=center",
-  },
-];
-
-const categoryColors: Record<CourseCategory, { bg: string; text: string }> = {
-  DEVELOPMENTS: { bg: "#fff7ed", text: "#ea580b" },
-  DESIGN: { bg: "#fff7ed", text: "#ea580b" },
-  MARKETING: { bg: "#fff7ed", text: "#ea580b" },
-  "DATA SCIENCE": { bg: "#fff7ed", text: "#ea580b" },
-};
-
-type ContentOption = {
-  id: string;
-  title: string;
-  description: string;
-  aiPowered?: boolean;
-  icon: typeof BookOpen;
-  iconBg: string;
-  iconColor: string;
-};
-
-const contentOptions: ContentOption[] = [
-  {
-    id: "course",
-    title: "Course",
-    description: "Create and publish educational content for learners.",
-    icon: BookOpen,
-    iconBg: "#fff7ed",
-    iconColor: "#ea580b",
-  },
-  {
-    id: "page",
-    title: "Page",
-    description: "Create a standalone page containing educational content.",
-    aiPowered: true,
-    icon: FileText,
-    iconBg: "#fff7ed",
-    iconColor: "#ea580b",
-  },
-  {
-    id: "quiz",
-    title: "Quiz",
-    description: "Create an assessment that evaluates learners understanding of the material.",
-    aiPowered: true,
-    icon: ClipboardCheck,
-    iconBg: "#fff7ed",
-    iconColor: "#ea580b",
-  },
-  {
-    id: "assignment",
-    title: "Assignment",
-    description: "Create assignments for learners to do within a certain deadline.",
-    icon: FileSignature,
-    iconBg: "#fff7ed",
-    iconColor: "#ea580b",
-  },
-  {
-    id: "learning-path",
-    title: "Learning path",
-    description: "Create a structured and sequenced journey for learners to follow.",
-    icon: Workflow,
-    iconBg: "#fff7ed",
-    iconColor: "#ea580b",
-  },
-  {
-    id: "wiki",
-    title: "Wiki",
-    description: "Create a knowledge base where information related to the course.",
-    icon: BookMarked,
-    iconBg: "#fff7ed",
-    iconColor: "#ea580b",
-  },
-];
-
-function StarRating({ rating }: { rating: number }) {
-  return (
-    <div className="flex items-center gap-0.5">
-      {[1, 2, 3, 4, 5].map((i) => {
-        const filled = i <= Math.floor(rating);
-        const half = i === Math.floor(rating) + 1 && rating % 1 >= 0.5;
-        return (
-          <span
-            key={i}
-            className="text-sm leading-none"
-            style={{ color: filled || half ? "#f59e0b" : "#e5e7eb" }}
-          >
-            ★
-          </span>
-        );
-      })}
-      <span className="ml-1 text-xs font-semibold text-slate-700">{rating.toFixed(1)}</span>
-    </div>
-  );
-}
-
-function CourseCard({ course }: { course: Course }) {
-  const catStyle = categoryColors[course.category];
-
-  return (
-    <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-xl">
-      <div className="h-48 overflow-hidden bg-slate-100">
-        <img
-          src={course.image}
-          alt={course.title}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-          onError={(e) => {
-            (e.currentTarget as HTMLImageElement).src = `https://picsum.photos/seed/course-${course.id}/900/520`;
-          }}
-        />
-      </div>
-
-      <div className="flex min-h-48 flex-col p-4">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <span
-            className="rounded-full px-3 py-1 text-[10px] font-bold tracking-wide uppercase"
-            style={{ backgroundColor: catStyle.bg, color: catStyle.text }}
-          >
-            {course.category}
-          </span>
-          <StarRating rating={course.rating} />
-        </div>
-
-        <h3 className="mb-4 line-clamp-2 flex-1 text-sm font-semibold leading-6 text-slate-900">
-          {course.title}
-        </h3>
-
-        <div className="flex items-center justify-between border-t border-slate-100 pt-3">
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <Users className="h-3.5 w-3.5" />
-            <span>
-              <strong className="font-semibold text-slate-700">{course.students}</strong> students
-            </span>
-          </div>
-          <span className="text-sm font-bold" style={{ color: "#ea580b" }}>
-            {course.price}
-          </span>
-        </div>
-      </div>
-    </article>
-  );
-}
-
-type LearningPathWizardStep = 1 | 2 | 3 | 4 | 5 | 6;
-
-type LibraryItem = {
-  id: number;
-  title: string;
-  chapters: number;
-  description: string;
-  date: string;
-};
-
-type Learner = {
-  id: number;
-  name: string;
-  avatar: string;
-  tags: string[];
-};
-
-const libraryItems: LibraryItem[] = [
-  {
-    id: 1,
-    title: "Creating More Attractive Design",
-    chapters: 10,
-    description: "In this course, you will learn principles and techniques behind creating more attractive design.",
-    date: "July 8, 2016 10:30 AM",
-  },
-  {
-    id: 2,
-    title: "Consistantbility Margin and padding",
-    chapters: 10,
-    description: "Enhance button accessibility for improved user interface.",
-    date: "July 8, 2016 10:30 AM",
-  },
-  {
-    id: 3,
-    title: "Good Space to design element card",
-    chapters: 10,
-    description: "Ample space for crafting stylish element cards.",
-    date: "July 8, 2016 10:30 AM",
-  },
-  {
-    id: 4,
-    title: "How to lay outing clean design",
-    chapters: 10,
-    description: "Test your understanding of button design principles and methodology in this interactive quiz.",
-    date: "July 8, 2016 10:30 AM",
-  },
-  {
-    id: 5,
-    title: "Design screen pattern",
-    chapters: 8,
-    description: "Pattern systems to keep layouts consistent across devices.",
-    date: "July 9, 2016 11:00 AM",
-  },
-  {
-    id: 6,
-    title: "Mobile and Desktop Direction Layout",
-    chapters: 7,
-    description: "Design responsive direction and hierarchy for all breakpoints.",
-    date: "July 9, 2016 11:30 AM",
-  },
-];
-
-const learners: Learner[] = [
-  { id: 1, name: "Joeddy Moody", avatar: "https://i.pravatar.cc/96?img=11", tags: ["UI Design", "Design"] },
-  { id: 2, name: "Sany Shaffer", avatar: "https://i.pravatar.cc/96?img=12", tags: ["UI Design", "Design"] },
-  { id: 3, name: "Leighton Trebil", avatar: "https://i.pravatar.cc/96?img=13", tags: ["UI Design", "Design"] },
-  { id: 4, name: "Robertjohn Martin", avatar: "https://i.pravatar.cc/96?img=14", tags: ["UI Design", "Design"] },
-  { id: 5, name: "Eoghain McCormack", avatar: "https://i.pravatar.cc/96?img=15", tags: ["UI Design", "Design"] },
-  { id: 6, name: "Reice Hesch", avatar: "https://i.pravatar.cc/96?img=16", tags: ["UI Design", "Design"] },
-  { id: 7, name: "Alieu Yocum", avatar: "https://i.pravatar.cc/96?img=17", tags: ["UI Design", "Design"] },
-  { id: 8, name: "Andrea Yates", avatar: "https://i.pravatar.cc/96?img=18", tags: ["UI Design", "Design"] },
-  { id: 9, name: "Pele Cataldi", avatar: "https://i.pravatar.cc/96?img=19", tags: ["UI Design", "Design"] },
-  { id: 10, name: "Duriel Ripka", avatar: "https://i.pravatar.cc/96?img=20", tags: ["UI Design", "Design"] },
-  { id: 11, name: "Darrel Caswell", avatar: "https://i.pravatar.cc/96?img=21", tags: ["UI Design", "Design"] },
-  { id: 12, name: "Zacharius Trusela", avatar: "https://i.pravatar.cc/96?img=22", tags: ["UI Design", "Design"] },
-];
+import {
+  createAssessmentRecord,
+  createCourseRecord,
+  fetchAssessmentRecords,
+  fetchCourseRecords,
+  generateCourseDraft,
+} from "@/lib/database";
+import type { AssessmentContent } from "@/lib/types";
+import {
+  contentOptions,
+  CourseCard,
+  type Course,
+  learners,
+  libraryItems,
+  type LearningPathWizardStep,
+  mapCourseRecord,
+} from "./catalog";
 
 function CreateContentBuilder({
   selectedType,
@@ -445,7 +122,7 @@ function CreateContentBuilder({
   const completedCount = Math.max(0, Math.round(startedCount * 0.68));
   const dropOffCount = Math.max(0, startedCount - completedCount);
 
-  const goNext = () => {
+  const goNext = async () => {
     if (step === 1) {
       setStep(2);
       return;
@@ -1397,20 +1074,46 @@ type ContentLibraryEntry = {
 function BrdCourseBuilder({
   selectedType,
   onClose,
+  onSave,
 }: {
   selectedType: string;
   onClose: () => void;
+  onSave: (payload: {
+    course: {
+      title: string;
+      description: string;
+      category: string;
+      status: "draft" | "published" | "unpublished";
+      version: number;
+      metadata_fields: Record<string, unknown>;
+    };
+    assessment: {
+      title: string;
+      description: string;
+      status: "draft" | "published" | "unpublished";
+      version: number;
+      question_count: number;
+      pass_threshold: number;
+      mandatory: boolean;
+      certificate_on_pass: boolean;
+      questions: Array<Record<string, unknown>>;
+      metadata_fields: Record<string, unknown>;
+    };
+  }) => Promise<void> | void;
 }) {
   const [step, setStep] = useState<BrdBuilderStep>(1);
   const [workflowError, setWorkflowError] = useState("");
   const [sourceType, setSourceType] = useState<"pdf" | "video">("pdf");
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfFileName, setPdfFileName] = useState("");
   const [pdfFileSizeMb, setPdfFileSizeMb] = useState(0);
   const [videoInputMode, setVideoInputMode] = useState<"file" | "url">("file");
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoFileName, setVideoFileName] = useState("");
   const [videoFileSizeMb, setVideoFileSizeMb] = useState(0);
   const [videoSourceUrl, setVideoSourceUrl] = useState("");
   const [draftGenerated, setDraftGenerated] = useState(false);
+  const [generatingDraft, setGeneratingDraft] = useState(false);
   const [courseTitle, setCourseTitle] = useState("Photography Foundation Program");
   const [courseDescription, setCourseDescription] = useState(
     "A structured micro-lesson course generated from your institute material.",
@@ -1424,11 +1127,14 @@ function BrdCourseBuilder({
   const [isAssessmentMandatory, setIsAssessmentMandatory] = useState(true);
   const [certificateOnPass, setCertificateOnPass] = useState(false);
   const [coursePublished, setCoursePublished] = useState(false);
+  const [courseEverPublished, setCourseEverPublished] = useState(false);
   const [assessmentPublished, setAssessmentPublished] = useState(false);
+  const [assessmentEverPublished, setAssessmentEverPublished] = useState(false);
   const [courseVersion, setCourseVersion] = useState(1);
   const [assessmentVersion, setAssessmentVersion] = useState(1);
   const [courseDirty, setCourseDirty] = useState(false);
   const [assessmentDirty, setAssessmentDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [courseCompletionRate] = useState(41);
   const [assessmentCompletionRate] = useState(33);
   const [assessmentAverageScore] = useState(76);
@@ -1518,6 +1224,7 @@ function BrdCourseBuilder({
       return;
     }
 
+    setPdfFile(file);
     setPdfFileName(file.name);
     setPdfFileSizeMb(Number(sizeMb.toFixed(2)));
     setDraftGenerated(false);
@@ -1546,6 +1253,7 @@ function BrdCourseBuilder({
       return;
     }
 
+    setVideoFile(file);
     setVideoFileName(file.name);
     setVideoFileSizeMb(Number(sizeMb.toFixed(2)));
     setDraftGenerated(false);
@@ -1563,9 +1271,9 @@ function BrdCourseBuilder({
 
   const canGenerateDraft =
     sourceType === "pdf"
-      ? Boolean(pdfFileName)
+      ? Boolean(pdfFile)
       : videoInputMode === "file"
-        ? Boolean(videoFileName)
+        ? Boolean(videoFile)
         : isValidUrl(videoSourceUrl.trim());
 
   const handleVideoUrlChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -1574,100 +1282,83 @@ function BrdCourseBuilder({
     setWorkflowError("");
   };
 
-  const generateDraftFromSource = () => {
-    let sourceName = "";
-    if (sourceType === "pdf") {
-      if (!pdfFileName) {
-        setWorkflowError("Upload a PDF first to generate draft content.");
-        return;
+  const generateDraftFromSource = async () => {
+    try {
+      setWorkflowError("");
+      setGeneratingDraft(true);
+
+      if (sourceType === "pdf") {
+        if (!pdfFile) {
+          setWorkflowError("Upload a PDF first to generate draft content.");
+          return;
+        }
+      } else if (videoInputMode === "file") {
+        if (!videoFile) {
+          setWorkflowError("Upload a video file first to generate draft content.");
+          return;
+        }
+      } else {
+        const cleanedUrl = videoSourceUrl.trim();
+        if (!cleanedUrl) {
+          setWorkflowError("Paste a video URL first to generate draft content.");
+          return;
+        }
+        if (!isValidUrl(cleanedUrl)) {
+          setWorkflowError("Enter a valid video URL (http/https).");
+          return;
+        }
       }
-      sourceName = pdfFileName;
-    } else if (videoInputMode === "file") {
-      if (!videoFileName) {
-        setWorkflowError("Upload a video file first to generate draft content.");
-        return;
-      }
-      sourceName = videoFileName;
-    } else {
-      const cleanedUrl = videoSourceUrl.trim();
-      if (!cleanedUrl) {
-        setWorkflowError("Paste a video URL first to generate draft content.");
-        return;
-      }
-      if (!isValidUrl(cleanedUrl)) {
-        setWorkflowError("Enter a valid video URL (http/https).");
-        return;
-      }
-      sourceName = cleanedUrl;
+
+      const payload =
+        sourceType === "pdf"
+          ? { source_type: "pdf" as const, file: pdfFile ?? undefined, question_count: 5 }
+          : videoInputMode === "file"
+            ? { source_type: "video" as const, file: videoFile ?? undefined, question_count: 5 }
+            : {
+                source_type: "video_url" as const,
+                source_url: videoSourceUrl.trim(),
+                question_count: 5,
+              };
+
+      const draft = await generateCourseDraft(payload);
+      const generatedLessons: MicroLesson[] = (draft.micro_lessons || []).map((lesson, index) => ({
+        id: index + 1,
+        title: String(lesson.title || `Micro-Lesson ${index + 1}`),
+        description: String(lesson.description || ""),
+        durationMinutes: Math.max(3, Math.min(7, Number(lesson.duration_minutes || 5))),
+      }));
+
+      const generatedQuestions: AssessmentQuestion[] = (draft.assessment_questions || []).map((question, index) => {
+        const options = Array.isArray(question.options) ? question.options.slice(0, 4).map(String) : [];
+        while (options.length < 4) {
+          options.push(`Option ${String.fromCharCode(65 + options.length)}`);
+        }
+        return {
+          id: index + 1,
+          question: String(question.question || `Question ${index + 1}`),
+          options: options as [string, string, string, string],
+          correctOptionIndex: Math.max(0, Math.min(3, Number(question.correct_option_index || 0))),
+        };
+      });
+
+      setMicroLessons(generatedLessons);
+      setAssessmentQuestions(generatedQuestions);
+      setCourseTitle(draft.course_title || "Generated Course");
+      setCourseDescription(
+        draft.course_description || "A structured micro-lesson course generated from your institute material.",
+      );
+      setTopicTag(draft.topic_tag || "General");
+      setRoleTag(draft.role_tag || "Foundation Track");
+      setAssessmentTitle(draft.assessment_title || "Generated Assessment");
+      setDraftGenerated(true);
+      setCourseDirty(true);
+      setAssessmentDirty(true);
+    } catch (error) {
+      console.error("Failed to generate draft from backend", error);
+      setWorkflowError("Failed to generate draft from backend. Please try again.");
+    } finally {
+      setGeneratingDraft(false);
     }
-
-    const generatedLessons: MicroLesson[] = [
-      {
-        id: 1,
-        title: "Camera Foundations",
-        description: "Understand camera parts, controls, and setup for beginners.",
-        durationMinutes: 4,
-      },
-      {
-        id: 2,
-        title: "ISO, Shutter, Aperture",
-        description: "Learn how exposure triangle settings interact in practical scenes.",
-        durationMinutes: 6,
-      },
-      {
-        id: 3,
-        title: "Composition Principles",
-        description: "Apply rule of thirds, framing, and visual hierarchy techniques.",
-        durationMinutes: 5,
-      },
-      {
-        id: 4,
-        title: "Lighting Essentials",
-        description: "Work with natural and artificial light for clean shots.",
-        durationMinutes: 7,
-      },
-    ];
-
-    const generatedQuestions: AssessmentQuestion[] = [
-      {
-        id: 1,
-        question: "Which setting primarily controls motion blur in photography?",
-        options: ["ISO", "Shutter speed", "White balance", "Focus mode"],
-        correctOptionIndex: 1,
-      },
-      {
-        id: 2,
-        question: "A lower f-number (e.g., f/1.8) usually creates:",
-        options: ["More depth of field", "Sharper background", "Shallow depth of field", "Higher noise"],
-        correctOptionIndex: 2,
-      },
-      {
-        id: 3,
-        question: "Which composition technique places key subjects along grid intersections?",
-        options: ["Leading lines", "Rule of thirds", "Negative space", "Symmetry"],
-        correctOptionIndex: 1,
-      },
-    ];
-
-    setMicroLessons(generatedLessons);
-    setAssessmentQuestions(generatedQuestions);
-    const normalizedTitle = sourceName.includes("://")
-      ? (() => {
-          try {
-            const parsed = new URL(sourceName);
-            const fromPath = parsed.pathname.split("/").filter(Boolean).pop();
-            return (fromPath || parsed.hostname).replace(/\.[^/.]+$/, "");
-          } catch {
-            return "Video Source";
-          }
-        })()
-      : sourceName.replace(/\.[^/.]+$/, "");
-    setCourseTitle(`${normalizedTitle} - Course`);
-    setAssessmentTitle(`${normalizedTitle} - Assessment`);
-    setDraftGenerated(true);
-    setCourseDirty(true);
-    setAssessmentDirty(true);
-    setWorkflowError("");
   };
 
   const addLesson = () => {
@@ -1757,6 +1448,7 @@ function BrdCourseBuilder({
   const publishCourse = () => {
     if (!coursePublished) {
       setCoursePublished(true);
+      setCourseEverPublished(true);
       setCourseDirty(false);
       return;
     }
@@ -1769,6 +1461,7 @@ function BrdCourseBuilder({
   const publishAssessment = () => {
     if (!assessmentPublished) {
       setAssessmentPublished(true);
+      setAssessmentEverPublished(true);
       setAssessmentDirty(false);
       return;
     }
@@ -1789,7 +1482,7 @@ function BrdCourseBuilder({
     setDuplicateEntries((prev) => [duplicate, ...prev]);
   };
 
-  const goNext = () => {
+  const goNext = async () => {
     if (step === 1) {
       if (!draftGenerated) {
         setWorkflowError("Generate draft course and assessment from PDF before continuing.");
@@ -1830,7 +1523,57 @@ function BrdCourseBuilder({
       return;
     }
 
-    onClose();
+    const courseStatus: "draft" | "published" | "unpublished" = coursePublished
+      ? "published"
+      : courseEverPublished
+        ? "unpublished"
+        : "draft";
+    const assessmentStatus: "draft" | "published" | "unpublished" = assessmentPublished
+      ? "published"
+      : assessmentEverPublished
+        ? "unpublished"
+        : "draft";
+
+    setSaving(true);
+    try {
+      await onSave({
+        course: {
+          title: courseTitle.trim() || "Generated Course",
+          description: courseDescription,
+          category: "DEVELOPMENTS",
+          status: courseStatus,
+          version: courseVersion,
+          metadata_fields: {
+            source_type: sourceType,
+            source_name: activeSourceName,
+            source_meta: activeSourceMeta,
+            topic_tag: topicTag,
+            role_tag: roleTag,
+            micro_lessons: microLessons,
+          },
+        },
+        assessment: {
+          title: assessmentTitle.trim() || "Generated Assessment",
+          description: `Auto-generated assessment for ${courseTitle || "course"}`,
+          status: assessmentStatus,
+          version: assessmentVersion,
+          question_count: assessmentQuestions.length,
+          pass_threshold: passThreshold,
+          mandatory: isAssessmentMandatory,
+          certificate_on_pass: certificateOnPass,
+          questions: assessmentQuestions as unknown as Array<Record<string, unknown>>,
+          metadata_fields: {
+            linked_course_title: courseTitle,
+          },
+        },
+      });
+      onClose();
+    } catch (saveError) {
+      console.error("Failed to save generated content", saveError);
+      setWorkflowError("Failed to save generated content to backend. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1864,8 +1607,9 @@ function BrdCourseBuilder({
               <button
                 className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-600"
                 onClick={goNext}
+                disabled={saving}
               >
-                {continueLabel}
+                {step === 5 && saving ? "Saving..." : continueLabel}
               </button>
             </div>
           </div>
@@ -1903,6 +1647,10 @@ function BrdCourseBuilder({
                     type="button"
                     onClick={() => {
                       setSourceType("pdf");
+                      setVideoFile(null);
+                      setVideoFileName("");
+                      setVideoFileSizeMb(0);
+                      setDraftGenerated(false);
                       setWorkflowError("");
                     }}
                     className="rounded-xl border px-4 py-3 text-left transition"
@@ -1923,6 +1671,10 @@ function BrdCourseBuilder({
                     onClick={() => {
                       setSourceType("video");
                       setVideoInputMode("file");
+                      setPdfFile(null);
+                      setPdfFileName("");
+                      setPdfFileSizeMb(0);
+                      setDraftGenerated(false);
                       setWorkflowError("");
                     }}
                     className="rounded-xl border px-4 py-3 text-left transition"
@@ -1955,7 +1707,13 @@ function BrdCourseBuilder({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setVideoInputMode("url")}
+                      onClick={() => {
+                        setVideoInputMode("url");
+                        setVideoFile(null);
+                        setVideoFileName("");
+                        setVideoFileSizeMb(0);
+                        setDraftGenerated(false);
+                      }}
                       className="rounded-lg border px-3 py-2 text-sm font-semibold transition"
                       style={{
                         borderColor: videoInputMode === "url" ? "#ea580b" : "#e2e8f0",
@@ -2005,6 +1763,7 @@ function BrdCourseBuilder({
                   <button
                     type="button"
                     onClick={generateDraftFromSource}
+                    disabled={!canGenerateDraft || generatingDraft}
                     className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition ${
                       canGenerateDraft
                         ? "bg-[#38BDF8] hover:bg-[#0EA5E9]"
@@ -2012,7 +1771,7 @@ function BrdCourseBuilder({
                     }`}
                   >
                     <Sparkles className="h-4 w-4" />
-                    Generate Draft
+                    {generatingDraft ? "Generating..." : "Generate Draft"}
                   </button>
                   <span className="text-xs font-semibold text-slate-500">
                     Supported sources: PDF (20MB), Video file (500MB), or Video URL • Choose one source type
@@ -2437,6 +2196,130 @@ function BrdCourseBuilder({
   );
 }
 
+function CourseContentModal({
+  course,
+  assessments,
+  loading,
+  error,
+  onClose,
+}: {
+  course: Course;
+  assessments: AssessmentContent[];
+  loading: boolean;
+  error: string;
+  onClose: () => void;
+}) {
+  const statusLabel = (course.status || "draft").replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 px-4 py-8 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-6"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-4 flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">{course.title}</h2>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <span className="rounded-full bg-orange-50 px-2.5 py-1 text-[#ea580b]">{course.category}</span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">{statusLabel}</span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">v{course.version}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            aria-label="Close course details"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 sm:grid-cols-3">
+          <p><span className="font-semibold text-slate-900">Source:</span> {course.sourceName || "-"}</p>
+          <p><span className="font-semibold text-slate-900">Topic:</span> {course.topicTag || "-"}</p>
+          <p><span className="font-semibold text-slate-900">Track:</span> {course.roleTag || "-"}</p>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+          <h3 className="text-base font-semibold text-slate-900">Course Description</h3>
+          <p className="mt-2 text-sm text-slate-600">
+            {course.description || "No description available for this course yet."}
+          </p>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+          <h3 className="text-base font-semibold text-slate-900">Micro-Lessons</h3>
+          {course.microLessons.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">No lessons found.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {course.microLessons.map((lesson, index) => (
+                <div key={`${course.id}-lesson-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-sm font-semibold text-slate-800">
+                    {index + 1}. {lesson.title}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{lesson.durationMinutes} min</p>
+                  <p className="mt-2 text-sm text-slate-600">{lesson.description}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+          <h3 className="text-base font-semibold text-slate-900">Linked Assessments</h3>
+          {loading && <p className="mt-2 text-sm text-slate-500">Loading assessments...</p>}
+          {!loading && error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+          {!loading && !error && assessments.length === 0 && (
+            <p className="mt-2 text-sm text-slate-500">No linked assessment found for this course.</p>
+          )}
+          {!loading && !error && assessments.length > 0 && (
+            <div className="mt-3 space-y-3">
+              {assessments.map((assessment) => {
+                const questions = Array.isArray(assessment.questions)
+                  ? assessment.questions.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+                  : [];
+                const assessmentStatus = String(assessment.status || "draft")
+                  .replace(/_/g, " ")
+                  .replace(/\b\w/g, (ch) => ch.toUpperCase());
+                return (
+                  <div key={assessment.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-800">{assessment.title}</p>
+                      <p className="text-xs font-semibold text-slate-600">
+                        {assessmentStatus} • v{assessment.version || 1}
+                      </p>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Questions: {assessment.question_count || questions.length} • Pass threshold: {assessment.pass_threshold || 70}%
+                    </p>
+                    {questions.length > 0 && (
+                      <div className="mt-2 space-y-2">
+                        {questions.map((question, index) => (
+                          <div key={`${assessment.id}-q-${index}`} className="rounded-md border border-slate-200 bg-white p-2">
+                            <p className="text-sm font-medium text-slate-700">
+                              Q{index + 1}. {String(question.question || "")}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function CoursesPage() {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("latest");
@@ -2444,6 +2327,47 @@ export default function CoursesPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedContentType, setSelectedContentType] = useState<string>("learning-path");
   const [isCreateBuilderOpen, setIsCreateBuilderOpen] = useState(false);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [loadingCourses, setLoadingCourses] = useState(false);
+  const [courseLoadError, setCourseLoadError] = useState("");
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [linkedAssessments, setLinkedAssessments] = useState<AssessmentContent[]>([]);
+  const [loadingLinkedAssessments, setLoadingLinkedAssessments] = useState(false);
+  const [linkedAssessmentsError, setLinkedAssessmentsError] = useState("");
+
+  const loadCourses = async () => {
+    setLoadingCourses(true);
+    try {
+      const records = await fetchCourseRecords({ sort: "latest" });
+      setCourses(records.map(mapCourseRecord));
+      setCourseLoadError("");
+    } catch (error) {
+      console.error("Failed to fetch courses", error);
+      setCourseLoadError("Unable to load courses from backend.");
+    } finally {
+      setLoadingCourses(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCourses();
+  }, []);
+
+  const openCourseContent = async (course: Course) => {
+    setSelectedCourse(course);
+    setLoadingLinkedAssessments(true);
+    setLinkedAssessmentsError("");
+    try {
+      const assessments = await fetchAssessmentRecords({ course_id: course.id, sort: "latest" });
+      setLinkedAssessments(assessments);
+    } catch (error) {
+      console.error("Failed to fetch linked assessments", error);
+      setLinkedAssessments([]);
+      setLinkedAssessmentsError("Unable to load linked assessments from backend.");
+    } finally {
+      setLoadingLinkedAssessments(false);
+    }
+  };
 
   const sorted = useMemo(() => {
     const searchTerm = search.trim().toLowerCase();
@@ -2460,13 +2384,21 @@ export default function CoursesPage() {
       if (sort === "rating") return b.rating - a.rating;
       return a.id - b.id;
     });
-  }, [search, sort, category]);
+  }, [courses, search, sort, category]);
 
   if (isCreateBuilderOpen) {
     return (
       <BrdCourseBuilder
         selectedType={selectedContentType}
         onClose={() => setIsCreateBuilderOpen(false)}
+        onSave={async ({ course, assessment }) => {
+          const createdCourse = await createCourseRecord(course);
+          await createAssessmentRecord({
+            ...assessment,
+            course_id: createdCourse.id,
+          });
+          await loadCourses();
+        }}
       />
     );
   }
@@ -2527,20 +2459,43 @@ export default function CoursesPage() {
         </div>
 
         <section className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {sorted.map((course) => (
-            <CourseCard key={course.id} course={course} />
+          {loadingCourses && (
+            <div className="col-span-full py-16 text-center text-sm text-slate-500">
+              Loading courses...
+            </div>
+          )}
+          {!loadingCourses && sorted.map((course) => (
+            <CourseCard key={course.id} course={course} onOpen={openCourseContent} />
           ))}
-          {sorted.length === 0 && (
+          {!loadingCourses && sorted.length === 0 && (
             <div className="col-span-full py-16 text-center text-sm text-slate-400">
               No courses found matching your criteria.
             </div>
           )}
         </section>
 
+        {courseLoadError && (
+          <p className="mt-4 text-center text-xs font-medium text-red-600">{courseLoadError}</p>
+        )}
+
         <p className="mt-8 text-center text-xs text-slate-400">
           Showing {sorted.length} of {courses.length} courses
         </p>
       </main>
+
+      {selectedCourse && (
+        <CourseContentModal
+          course={selectedCourse}
+          assessments={linkedAssessments}
+          loading={loadingLinkedAssessments}
+          error={linkedAssessmentsError}
+          onClose={() => {
+            setSelectedCourse(null);
+            setLinkedAssessments([]);
+            setLinkedAssessmentsError("");
+          }}
+        />
+      )}
 
       {isCreateModalOpen && (
         <div

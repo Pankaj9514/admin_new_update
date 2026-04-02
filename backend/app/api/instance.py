@@ -1,15 +1,20 @@
 import copy
+import os
+import re
+from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi_cache import FastAPICache
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.core.security import get_current_admin
 from app.database import get_db
 from app.models import models
 
-router = APIRouter(prefix="/api", tags=["instance"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api", tags=["instance"], dependencies=[Depends(get_current_admin)])
 
 BRANDING_KEYS = {"logo_url", "favicon_url", "primary_color", "secondary_color"}
 SETTINGS_KEYS = {
@@ -27,6 +32,14 @@ SETTINGS_KEYS = {
 }
 
 DEFAULT_INSTANCE_NAME = "GrowQR Instance"
+DEFAULT_GROWQR_DOMAIN_SUFFIX = "growqr.com"
+DOMAIN_REQUEST_STATUSES = {"submitted", "in_review", "provisioning", "active", "rejected"}
+ALLOWED_LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024
+DOMAIN_PATTERN = re.compile(
+    r"^(?=.{3,253}$)(?!-)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+
 DEFAULT_BRANDING: Dict[str, Any] = {
     "logo_url": "",
     "favicon_url": "",
@@ -52,7 +65,7 @@ DEFAULT_FEATURES: Dict[str, Dict[str, Any]] = {
         "key": "platform_courses",
         "name": "Platform Courses",
         "description": "Access shared course catalog curated by GrowQR.",
-        "enabled": True,
+        "enabled": False,
         "locked": False,
         "source": "growqr_super_admin",
         "category": "Learning",
@@ -61,7 +74,7 @@ DEFAULT_FEATURES: Dict[str, Dict[str, Any]] = {
         "key": "instance_courses",
         "name": "Instance Courses",
         "description": "Create and manage your own white-label courses.",
-        "enabled": True,
+        "enabled": False,
         "locked": False,
         "source": "instance_admin",
         "category": "Learning",
@@ -70,7 +83,7 @@ DEFAULT_FEATURES: Dict[str, Dict[str, Any]] = {
         "key": "platform_assessments",
         "name": "Platform Assessments",
         "description": "Use prebuilt assessments from the central library.",
-        "enabled": True,
+        "enabled": False,
         "locked": False,
         "source": "growqr_super_admin",
         "category": "Learning",
@@ -79,7 +92,7 @@ DEFAULT_FEATURES: Dict[str, Dict[str, Any]] = {
         "key": "instance_assessments",
         "name": "Instance Assessments",
         "description": "Create custom assessments for your learners.",
-        "enabled": True,
+        "enabled": False,
         "locked": False,
         "source": "instance_admin",
         "category": "Learning",
@@ -106,7 +119,7 @@ DEFAULT_FEATURES: Dict[str, Dict[str, Any]] = {
         "key": "job_matchmaking",
         "name": "Job Matchmaking",
         "description": "Match users with relevant jobs based on skills.",
-        "enabled": True,
+        "enabled": False,
         "locked": False,
         "source": "growqr_super_admin",
         "category": "Growth",
@@ -133,7 +146,7 @@ DEFAULT_FEATURES: Dict[str, Dict[str, Any]] = {
         "key": "social_branding",
         "name": "Social Branding",
         "description": "Customize social identity and brand visibility.",
-        "enabled": True,
+        "enabled": False,
         "locked": False,
         "source": "growqr_super_admin",
         "category": "Community",
@@ -187,6 +200,99 @@ def _feature_to_dict(feature: models.InstanceFeature) -> Dict[str, Any]:
         "locked": bool(feature.locked),
         "source": feature.source,
         "category": feature.category,
+    }
+
+
+def _feature_audit_to_dict(entry: models.FeatureToggleAuditLog) -> Dict[str, Any]:
+    return {
+        "id": entry.id,
+        "feature_key": entry.feature_key,
+        "old_enabled": bool(entry.old_enabled),
+        "new_enabled": bool(entry.new_enabled),
+        "changed_by_user_id": entry.changed_by_user_id,
+        "reason": entry.reason,
+        "created_at": _isoformat(entry.created_at),
+    }
+
+
+def _isoformat(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _coerce_bool(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes", "on", "enabled"}:
+            return True
+        if normalized in {"false", "0", "no", "off", "disabled"}:
+            return False
+    return False
+
+
+def _default_domain_for_tenant(db: Session, tenant_id: int) -> str:
+    tenant = db.query(models.Tenant).filter(models.Tenant.id == tenant_id).first()
+    raw_slug = (tenant.slug if tenant else "").strip().lower()
+    safe_slug = re.sub(r"[^a-z0-9-]", "-", raw_slug).strip("-")
+    if not safe_slug:
+        safe_slug = f"instance-{tenant_id}"
+    return f"{safe_slug}.{DEFAULT_GROWQR_DOMAIN_SUFFIX}"
+
+
+def _normalize_domain(raw_value: Any) -> str:
+    value = str(raw_value or "").strip().lower()
+    value = re.sub(r"^https?://", "", value)
+    value = value.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    if ":" in value:
+        value = value.split(":", 1)[0]
+    if value.startswith("www."):
+        value = value[4:]
+    return value
+
+
+def _is_valid_domain(domain: str) -> bool:
+    return bool(DOMAIN_PATTERN.fullmatch(domain))
+
+
+def _domain_request_to_dict(request: models.DomainRequest | None) -> Dict[str, Any] | None:
+    if not request:
+        return None
+    return {
+        "id": request.id,
+        "domain": request.domain,
+        "status": request.status,
+        "admin_note": request.admin_note,
+        "ops_note": request.ops_note,
+        "requested_by_user_id": request.requested_by_user_id,
+        "submitted_at": _isoformat(request.submitted_at),
+        "resolved_at": _isoformat(request.resolved_at),
+        "created_at": _isoformat(request.created_at),
+        "updated_at": _isoformat(request.updated_at),
+    }
+
+
+def _domain_payload(db: Session, tenant_id: int) -> Dict[str, Any]:
+    latest_request = (
+        db.query(models.DomainRequest)
+        .filter(models.DomainRequest.tenant_id == tenant_id)
+        .order_by(models.DomainRequest.submitted_at.desc(), models.DomainRequest.id.desc())
+        .first()
+    )
+    active_request = (
+        db.query(models.DomainRequest)
+        .filter(models.DomainRequest.tenant_id == tenant_id, models.DomainRequest.status == "active")
+        .order_by(models.DomainRequest.updated_at.desc(), models.DomainRequest.id.desc())
+        .first()
+    )
+    default_domain = _default_domain_for_tenant(db, tenant_id)
+    active_domain = active_request.domain if active_request else default_domain
+    return {
+        "default_domain": default_domain,
+        "active_domain": active_domain,
+        "request": _domain_request_to_dict(latest_request),
     }
 
 
@@ -303,6 +409,7 @@ def _context_payload(db: Session, tenant_id: int) -> Dict[str, Any]:
                 "branding": {**_default_branding(), **(config.branding or {})},
                 "settings": {**_default_settings(), **(config.settings or {})},
             },
+            "domain": _domain_payload(db, tenant_id),
             "features": ordered_features,
         }
     }
@@ -311,17 +418,172 @@ def _context_payload(db: Session, tenant_id: int) -> Dict[str, Any]:
 @router.get("/instance")
 def get_instance(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     return _context_payload(db, tenant_id)
+
+
+@router.post("/instance/logo")
+async def upload_instance_logo(
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_admin),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    config = _ensure_instance_record(db, tenant_id)
+
+    extension = Path(file.filename or "").suffix.strip().lower()
+    if extension not in ALLOWED_LOGO_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Only PNG, JPG, JPEG, and WEBP logos are supported.")
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Logo file is empty.")
+    if len(content) > MAX_LOGO_SIZE_BYTES:
+        raise HTTPException(status_code=400, detail="Logo file must be 2MB or smaller.")
+
+    static_root = Path(__file__).resolve().parents[2] / "static"
+    logo_dir = static_root / "instance-logos"
+    logo_dir.mkdir(parents=True, exist_ok=True)
+
+    next_file_name = f"tenant_{tenant_id}_{uuid4().hex}{extension}"
+    next_file_path = logo_dir / next_file_name
+    next_file_path.write_bytes(content)
+
+    current_branding = {**_default_branding(), **(config.branding or {})}
+    previous_logo_url = str(current_branding.get("logo_url") or "").strip()
+    if "/static/instance-logos/" in previous_logo_url:
+        previous_name = previous_logo_url.split("/static/instance-logos/", 1)[1].split("?", 1)[0]
+        previous_file_path = logo_dir / os.path.basename(previous_name)
+        if previous_file_path.exists():
+            try:
+                previous_file_path.unlink()
+            except Exception:
+                pass
+
+    logo_url = str(request.url_for("static", path=f"instance-logos/{next_file_name}"))
+    current_branding["logo_url"] = logo_url
+    config.branding = current_branding
+    db.add(config)
+    db.commit()
+
+    _clear_cache()
+    return {
+        "success": True,
+        "logo_url": logo_url,
+        **_context_payload(db, tenant_id),
+    }
+
+
+@router.get("/instance/domain-request")
+def get_domain_request(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_admin),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    return _domain_payload(db, tenant_id)
+
+
+@router.post("/instance/domain-request")
+def submit_domain_request(
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_admin),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    config = _ensure_instance_record(db, tenant_id)
+
+    domain = _normalize_domain(payload.get("domain") or payload.get("custom_domain"))
+    if not domain or not _is_valid_domain(domain):
+        raise HTTPException(status_code=400, detail="Please provide a valid custom domain.")
+
+    admin_note = str(payload.get("note") or payload.get("admin_note") or "").strip() or None
+    if admin_note and len(admin_note) > 1000:
+        admin_note = admin_note[:1000]
+
+    request = models.DomainRequest(
+        tenant_id=tenant_id,
+        requested_by_user_id=current_user.id,
+        domain=domain,
+        status="submitted",
+        admin_note=admin_note,
+    )
+    db.add(request)
+
+    current_settings = {**_default_settings(), **(config.settings or {})}
+    current_settings["custom_domain_requested"] = domain
+    current_settings["custom_domain_status"] = "submitted"
+    current_settings["custom_domain_requested_at"] = datetime.utcnow().isoformat()
+    if admin_note:
+        current_settings["custom_domain_admin_note"] = admin_note
+    config.settings = current_settings
+    db.add(config)
+
+    db.commit()
+    db.refresh(request)
+
+    _clear_cache()
+    return {"success": True, **_domain_payload(db, tenant_id)}
+
+
+@router.put("/instance/domain-request/{request_id}/status")
+def update_domain_request_status(
+    request_id: int,
+    payload: Dict[str, Any],
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_admin),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    config = _ensure_instance_record(db, tenant_id)
+
+    request = (
+        db.query(models.DomainRequest)
+        .filter(models.DomainRequest.id == request_id, models.DomainRequest.tenant_id == tenant_id)
+        .first()
+    )
+    if not request:
+        raise HTTPException(status_code=404, detail="Domain request not found.")
+
+    next_status = str(payload.get("status") or "").strip().lower()
+    if next_status not in DOMAIN_REQUEST_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Status must be one of: {', '.join(sorted(DOMAIN_REQUEST_STATUSES))}")
+
+    ops_note = str(payload.get("ops_note") or "").strip() or None
+    if ops_note and len(ops_note) > 1000:
+        ops_note = ops_note[:1000]
+
+    request.status = next_status
+    if ops_note is not None:
+        request.ops_note = ops_note
+    request.resolved_at = datetime.utcnow() if next_status in {"active", "rejected"} else None
+    db.add(request)
+
+    current_settings = {**_default_settings(), **(config.settings or {})}
+    current_settings["custom_domain_requested"] = request.domain
+    current_settings["custom_domain_status"] = next_status
+    current_settings["custom_domain_updated_at"] = datetime.utcnow().isoformat()
+    if request.ops_note:
+        current_settings["custom_domain_ops_note"] = request.ops_note
+    if next_status == "active":
+        current_settings["custom_domain_active"] = request.domain
+        current_settings["custom_domain_activated_at"] = datetime.utcnow().isoformat()
+    config.settings = current_settings
+    db.add(config)
+
+    db.commit()
+    db.refresh(request)
+
+    _clear_cache()
+    return {"success": True, **_domain_payload(db, tenant_id)}
 
 
 @router.put("/instance")
 def update_instance(
     payload: Dict[str, Any],
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     config = _ensure_instance_record(db, tenant_id)
@@ -373,7 +635,7 @@ def update_feature(
     feature_key: str,
     payload: Dict[str, Any],
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     _ensure_feature_rows(db, tenant_id)
@@ -388,10 +650,48 @@ def update_feature(
     if feature.locked:
         raise HTTPException(status_code=403, detail="Feature is locked")
 
-    feature.enabled = bool(payload.get("enabled"))
+    next_enabled = _coerce_bool(payload.get("enabled"))
+    previous_enabled = bool(feature.enabled)
+    reason = str(payload.get("reason") or "").strip() or None
+    if reason and len(reason) > 1000:
+        reason = reason[:1000]
+
+    feature.enabled = next_enabled
     db.add(feature)
+    if previous_enabled != next_enabled:
+        db.add(
+            models.FeatureToggleAuditLog(
+                tenant_id=tenant_id,
+                feature_key=feature.key,
+                old_enabled=previous_enabled,
+                new_enabled=next_enabled,
+                changed_by_user_id=current_user.id,
+                reason=reason,
+            )
+        )
     db.commit()
     db.refresh(feature)
 
     _clear_cache()
     return {"success": True, "feature": _feature_to_dict(feature)}
+
+
+@router.get("/instance/features/audit")
+def get_feature_toggle_audit(
+    feature_key: str | None = None,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_admin),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    capped_limit = max(1, min(int(limit), 500))
+
+    query = db.query(models.FeatureToggleAuditLog).filter(models.FeatureToggleAuditLog.tenant_id == tenant_id)
+    if feature_key:
+        query = query.filter(models.FeatureToggleAuditLog.feature_key == feature_key.strip())
+    rows = (
+        query.order_by(models.FeatureToggleAuditLog.created_at.desc(), models.FeatureToggleAuditLog.id.desc())
+        .limit(capped_limit)
+        .all()
+    )
+    return {"total": len(rows), "items": [_feature_audit_to_dict(row) for row in rows]}

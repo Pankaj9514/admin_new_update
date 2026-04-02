@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -21,13 +21,7 @@ export default function VerifyEmailPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [isResending, setIsResending] = useState(false);
 
-  useEffect(() => {
-    if (token) {
-      handleVerification();
-    }
-  }, [token]);
-
-  const handleVerification = async () => {
+  const handleVerification = useCallback(async () => {
     if (!token) return;
 
     setStatus('verifying');
@@ -51,7 +45,13 @@ export default function VerifyEmailPage() {
       setStatus('error');
       setErrorMessage(error instanceof Error ? error.message : 'Verification failed');
     }
-  };
+  }, [router, toast, token]);
+
+  useEffect(() => {
+    if (token) {
+      handleVerification();
+    }
+  }, [token, handleVerification]);
 
   const handleResendVerification = async () => {
     if (!email) {

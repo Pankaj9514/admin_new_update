@@ -19,11 +19,22 @@ export default function UserDetailModal({ user, open, onClose }: UserDetailModal
   if (!user) return null;
 
   const statusColors = {
-    active: 'bg-success/10 text-success border-success/20',
     invited: 'bg-primary/10 text-primary border-primary/20',
-    pending: 'bg-warning/10 text-warning border-warning/20',
-    inactive: 'bg-muted text-muted-foreground border-border',
+    in_progress: 'bg-warning/10 text-warning border-warning/20',
+    active: 'bg-success/10 text-success border-success/20',
+    expired: 'bg-muted text-muted-foreground border-border',
   };
+
+  const normalizedStatus = (() => {
+    if ((user.status || '').toLowerCase() === 'pending') return 'in_progress';
+    if ((user.status || '').toLowerCase() === 'inactive') return 'expired';
+    if ((user.status || '').toLowerCase() === 'activated') return 'active';
+    return (user.status || 'invited').toLowerCase();
+  })();
+
+  const statusLabel = normalizedStatus === 'in_progress'
+    ? 'In Progress'
+    : normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1);
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -41,8 +52,8 @@ export default function UserDetailModal({ user, open, onClose }: UserDetailModal
               <h3 className="text-lg font-semibold text-foreground">
                 {user.first_name} {user.last_name}
               </h3>
-              <Badge variant="outline" className={statusColors[(user.status || "active") as keyof typeof statusColors]}>
-                {((user.status || "active").charAt(0).toUpperCase() + (user.status || "active").slice(1))}
+              <Badge variant="outline" className={statusColors[(normalizedStatus || "invited") as keyof typeof statusColors]}>
+                {statusLabel}
               </Badge>
             </div>
           </div>

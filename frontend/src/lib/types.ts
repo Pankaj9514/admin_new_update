@@ -1,4 +1,4 @@
-export type UserType = 'admin' | 'business' | 'candidate';
+export type UserType = 'admin' | 'business' | 'teacher' | 'principal' | 'student';
 
 export interface User {
     id: number;
@@ -17,6 +17,78 @@ export interface User {
     status?: string;
     profile_photo_url?: string;
     metadata?: Record<string, any>;
+    student_academics?: {
+        cohorts?: Array<{
+            id: number;
+            code: string;
+            name: string;
+            department?: string;
+            program?: string;
+            semester?: string | null;
+            batch?: string | null;
+            section?: string | null;
+            role?: string;
+            joined_at?: string | null;
+        }>;
+        courses?: {
+            summary?: {
+                total: number;
+                completed: number;
+                in_progress: number;
+                not_started: number;
+                average_progress_percent: number;
+            };
+            items?: Array<{
+                activity_id: number;
+                assignment_id: number;
+                course_id: number;
+                title: string;
+                status: string;
+                progress_percent: number;
+                started_at?: string | null;
+                completed_at?: string | null;
+                last_activity_at?: string | null;
+                due_at?: string | null;
+                mandatory?: boolean;
+                cohort?: {
+                    id: number;
+                    code: string;
+                    name: string;
+                    department?: string;
+                    program?: string;
+                };
+            }>;
+        };
+        assessments?: {
+            summary?: {
+                total: number;
+                completed: number;
+                in_progress: number;
+                not_started: number;
+                average_progress_percent: number;
+            };
+            items?: Array<{
+                activity_id: number;
+                assignment_id: number;
+                assessment_id: number;
+                title: string;
+                status: string;
+                progress_percent: number;
+                started_at?: string | null;
+                completed_at?: string | null;
+                last_activity_at?: string | null;
+                due_at?: string | null;
+                mandatory?: boolean;
+                cohort?: {
+                    id: number;
+                    code: string;
+                    name: string;
+                    department?: string;
+                    program?: string;
+                };
+            }>;
+        };
+    };
     onboarding?: {
         professional_identity?: string;
         background_category?: string;
@@ -53,20 +125,354 @@ export interface UseCase {
     created_at: string;
 }
 
+export type ContentStatus = 'draft' | 'published' | 'unpublished';
+
+export interface CourseContent {
+    id: number;
+    title: string;
+    description?: string;
+    category?: string;
+    rating?: number;
+    students_count?: number;
+    price?: string;
+    image_url?: string;
+    status?: ContentStatus;
+    version?: number;
+    metadata_fields?: Record<string, any>;
+    created_at: string;
+    updated_at?: string;
+    published_at?: string;
+}
+
+export interface AssessmentContent {
+    id: number;
+    title: string;
+    description?: string;
+    course_id?: number | null;
+    status?: ContentStatus;
+    version?: number;
+    question_count?: number;
+    pass_threshold?: number;
+    mandatory?: boolean;
+    certificate_on_pass?: boolean;
+    completion_rate?: number;
+    average_score?: number;
+    questions?: Array<Record<string, any>>;
+    metadata_fields?: Record<string, any>;
+    created_at: string;
+    updated_at?: string;
+    published_at?: string;
+}
+
+export interface GeneratedCourseDraft {
+    course_title: string;
+    course_description: string;
+    topic_tag: string;
+    role_tag: string;
+    micro_lessons: Array<{
+        title: string;
+        description: string;
+        duration_minutes: number;
+    }>;
+    assessment_title: string;
+    assessment_questions: Array<{
+        question: string;
+        options: string[];
+        correct_option_index: number;
+    }>;
+    used_ai: boolean;
+    provider: string;
+}
+
+export type FinanceRecordType = 'payment' | 'revenue' | 'refund' | 'payout';
+export type FinanceRecordStatus = 'pending' | 'completed' | 'failed' | 'cancelled';
+
+export interface FinanceRecord {
+    id: number;
+    record_type: FinanceRecordType;
+    reference_id?: string | null;
+    user_id?: number | null;
+    amount: number;
+    currency?: string;
+    status?: FinanceRecordStatus;
+    description?: string | null;
+    metadata_fields?: Record<string, any> | null;
+    occurred_at?: string;
+    created_at: string;
+    updated_at?: string;
+}
+
+export interface FinanceSummary {
+    currency: string;
+    metrics: Record<FinanceRecordType, {
+        count: number;
+        total_amount: number;
+    }>;
+    net_revenue: number;
+}
+
+export type UniversityMembershipRole = 'student' | 'teacher' | 'principal';
+export type UniversityStudentProgressStatus = 'not_started' | 'in_progress' | 'completed';
+export type UniversityTeacherReaction = 'thumbs_up' | 'thumbs_down';
+
+export interface UniversityCohort {
+    id: number;
+    tenant_id?: number | null;
+    code: string;
+    name: string;
+    department: string;
+    program: string;
+    semester?: string | null;
+    batch?: string | null;
+    section?: string | null;
+    academic_year?: string | null;
+    status?: string;
+    metadata_fields?: Record<string, any> | null;
+    created_at: string;
+    updated_at?: string;
+}
+
+export interface UniversityCohortMembership {
+    id: number;
+    cohort_id: number;
+    user_id: number;
+    role: UniversityMembershipRole;
+    joined_at?: string;
+    user?: Pick<User, 'id' | 'first_name' | 'last_name' | 'email' | 'user_type' | 'status'>;
+}
+
+export interface UniversityBulkEnrollmentResultRow {
+    row: number;
+    email?: string | null;
+    user_id?: number | null;
+    status: 'created' | 'duplicate' | 'failed';
+    membership_id?: number;
+    message: string;
+    course_activities_created?: number;
+    assessment_activities_created?: number;
+}
+
+export interface UniversityBulkEnrollmentResponse {
+    success: boolean;
+    summary: {
+        total_rows: number;
+        created: number;
+        duplicates: number;
+        failed: number;
+        course_activities_created?: number;
+        assessment_activities_created?: number;
+    };
+    results: UniversityBulkEnrollmentResultRow[];
+}
+
+export interface UniversityCourseAssignment {
+    id: number;
+    cohort_id: number;
+    course_id: number;
+    assigned_teacher_id?: number | null;
+    due_at?: string | null;
+    mandatory: boolean;
+    status: string;
+    assigned_at?: string;
+    metadata_fields?: Record<string, any> | null;
+    cohort?: {
+        id: number;
+        code: string;
+        name: string;
+        department?: string;
+        program?: string;
+        semester?: string | null;
+        batch?: string | null;
+        section?: string | null;
+    };
+    course?: {
+        id: number;
+        title: string;
+        status?: string;
+        version?: number;
+    };
+    teacher?: {
+        id: number;
+        first_name?: string | null;
+        last_name?: string | null;
+        email: string;
+    } | null;
+}
+
+export interface UniversityStudentCourseActivity {
+    id: number;
+    student_id: number;
+    status: UniversityStudentProgressStatus;
+    progress_percent: number;
+    started_at?: string | null;
+    completed_at?: string | null;
+    last_activity_at?: string | null;
+    metadata_fields?: Record<string, any> | null;
+    student?: {
+        id: number;
+        first_name?: string | null;
+        last_name?: string | null;
+        email: string;
+    } | null;
+}
+
+export interface UniversityTeacherReview {
+    id: number;
+    assignment_id: number;
+    student_id: number;
+    teacher_id: number;
+    reaction: UniversityTeacherReaction;
+    note?: string | null;
+    created_at: string;
+    updated_at?: string;
+    student?: {
+        id: number;
+        first_name?: string | null;
+        last_name?: string | null;
+        email: string;
+    } | null;
+    teacher?: {
+        id: number;
+        first_name?: string | null;
+        last_name?: string | null;
+        email: string;
+    } | null;
+}
+
+export interface UniversityAssessmentAssignment {
+    id: number;
+    cohort_id: number;
+    assessment_id: number;
+    assigned_teacher_id?: number | null;
+    due_at?: string | null;
+    mandatory: boolean;
+    status: string;
+    assigned_at?: string;
+    metadata_fields?: Record<string, any> | null;
+    cohort?: {
+        id: number;
+        code: string;
+        name: string;
+        department?: string;
+        program?: string;
+        semester?: string | null;
+        batch?: string | null;
+        section?: string | null;
+    };
+    assessment?: {
+        id: number;
+        title: string;
+        status?: string;
+        version?: number;
+    };
+    teacher?: {
+        id: number;
+        first_name?: string | null;
+        last_name?: string | null;
+        email: string;
+    } | null;
+}
+
+export interface UniversityStudentAssessmentActivity {
+    id: number;
+    student_id: number;
+    status: UniversityStudentProgressStatus;
+    progress_percent: number;
+    started_at?: string | null;
+    completed_at?: string | null;
+    last_activity_at?: string | null;
+    metadata_fields?: Record<string, any> | null;
+    student?: {
+        id: number;
+        first_name?: string | null;
+        last_name?: string | null;
+        email: string;
+    } | null;
+}
+
+export interface UniversityTeacherAssessmentReview {
+    id: number;
+    assignment_id: number;
+    student_id: number;
+    teacher_id: number;
+    reaction: UniversityTeacherReaction;
+    note?: string | null;
+    created_at: string;
+    updated_at?: string;
+    student?: {
+        id: number;
+        first_name?: string | null;
+        last_name?: string | null;
+        email: string;
+    } | null;
+    teacher?: {
+        id: number;
+        first_name?: string | null;
+        last_name?: string | null;
+        email: string;
+    } | null;
+}
+
+export interface UniversityOverviewReport {
+    summary: {
+        cohorts: number;
+        assignments: number;
+        assessment_assignments?: number;
+        total_assignments?: number;
+        students: number;
+        teachers: number;
+    };
+    progress: {
+        not_started: number;
+        in_progress: number;
+        completed: number;
+    };
+    reviews: {
+        thumbs_up: number;
+        thumbs_down: number;
+    };
+    recent_activity: Array<{
+        id: number;
+        event_type: string;
+        entity_type?: string | null;
+        entity_id?: number | null;
+        description: string;
+        created_at: string;
+        metadata_fields?: Record<string, any> | null;
+    }>;
+}
+
 export interface DashboardStats {
     totalUsers: number;
     activeUsers: number;
+    invitedUsers?: number;
+    inProgressUsers?: number;
+    expiredUsers?: number;
     pendingUsers: number;
     inactiveUsers: number;
     totalCategories?: number;
     totalUseCases?: number;
     totalCourses?: number;
     totalAssessments?: number;
+    totalUniversityCohorts?: number;
+    totalUniversityCourseAssignments?: number;
+    totalUniversityAssessmentAssignments?: number;
+    totalUniversityAssignments?: number;
     newUsersThisMonth: number;
     newUsersLastMonth: number;
     newUsersThisWeek?: number;
     userGrowthPercent: number;
     usersByDay: { name: string; value: number }[];
+    platformActivityByDay?: Array<{
+        date: string;
+        name: string;
+        users: number;
+        courses: number;
+        assessments: number;
+        categories: number;
+        useCases: number;
+        total: number;
+    }>;
     resumeUploadsToday: number;
     resumeUploadsLast7Days: number;
     resumeUploadsLast30Days: number;

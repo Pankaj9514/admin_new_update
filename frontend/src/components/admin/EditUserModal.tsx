@@ -21,10 +21,19 @@ interface EditUserModalProps {
 
 export default function EditUserModal({ user, open, onClose, onSave, loading }: EditUserModalProps) {
   const [formData, setFormData] = useState<Partial<User>>({});
+  const normalizeStatus = (value?: string) => {
+    if (value === 'activated') return 'active';
+    if (value === 'pending') return 'in_progress';
+    if (value === 'inactive') return 'expired';
+    if (value === 'invited' || value === 'in_progress' || value === 'active' || value === 'expired') {
+      return value;
+    }
+    return 'invited';
+  };
 
   useEffect(() => {
     if (user) {
-      setFormData({ ...user });
+      setFormData({ ...user, status: normalizeStatus(user.status) });
     } else {
       setFormData({
         first_name: '',
@@ -36,8 +45,8 @@ export default function EditUserModal({ user, open, onClose, onSave, loading }: 
         city: '',
         state: '',
         country: '',
-        user_type: 'candidate',
-        status: 'active',
+        user_type: 'student',
+        status: 'invited',
       });
     }
   }, [user, open]);
@@ -157,7 +166,7 @@ export default function EditUserModal({ user, open, onClose, onSave, loading }: 
             <div className="space-y-2">
               <Label htmlFor="user_type">User Type</Label>
               <Select
-                value={formData.user_type || 'candidate'}
+                value={formData.user_type || 'student'}
                 onValueChange={(value) => setFormData({ ...formData, user_type: value as UserType })}
               >
                 <SelectTrigger>
@@ -166,24 +175,24 @@ export default function EditUserModal({ user, open, onClose, onSave, loading }: 
                 <SelectContent>
                   <SelectItem value="admin">Admin</SelectItem>
                   <SelectItem value="business">Business</SelectItem>
-                  <SelectItem value="candidate">Candidate</SelectItem>
+                  <SelectItem value="student">Student</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="status">Status</Label>
               <Select
-                value={formData.status || 'active'}
-                onValueChange={(value) => setFormData({ ...formData, status: value as 'active' | 'inactive' | 'pending' | 'invited' })}
+                value={formData.status || 'invited'}
+                onValueChange={(value) => setFormData({ ...formData, status: value as 'invited' | 'in_progress' | 'active' | 'expired' })}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
                   <SelectItem value="invited">Invited</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
+                  <SelectItem value="in_progress">In Progress</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="expired">Expired</SelectItem>
                 </SelectContent>
               </Select>
             </div>

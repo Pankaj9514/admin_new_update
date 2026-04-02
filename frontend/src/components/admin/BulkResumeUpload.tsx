@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { QRCodeSVG } from 'qrcode.react';
+import { getApiBase } from '@/lib/api';
 
 export interface ParsedResumeResult {
   filename: string;
@@ -79,7 +80,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
     }
   }, []);
 
-  const validateFiles = (fileList: FileList | File[]): File[] => {
+  const validateFiles = useCallback((fileList: FileList | File[]): File[] => {
     const validFiles: File[] = [];
     const invalidFiles: string[] = [];
 
@@ -103,7 +104,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
     }
 
     return validFiles;
-  };
+  }, [toast]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -114,7 +115,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
       const validFiles = validateFiles(e.dataTransfer.files);
       setFiles((prev) => [...prev, ...validFiles]);
     }
-  }, []);
+  }, [validateFiles]);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -154,7 +155,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
 
         setProgress(Math.round(((batch) / totalBatches) * 80) + 5);
 
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+        const apiUrl = getApiBase();
         const token = localStorage.getItem('token');
         const response = await fetch(
           `${apiUrl}/resumes/bulk-upload`,
@@ -239,7 +240,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
       const downloadUrl = URL.createObjectURL(svgBlob);
       const a = document.createElement('a');
       a.href = downloadUrl;
-      a.download = `qr-${name?.replace(/\s+/g, '-') || 'candidate'}.svg`;
+      a.download = `qr-${name?.replace(/\s+/g, '-') || 'student'}.svg`;
       a.click();
       URL.revokeObjectURL(downloadUrl);
     }
@@ -266,7 +267,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `candidate-login-links-${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `student-login-links-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
 
@@ -275,7 +276,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
 
   const downloadReport = () => {
     const csv = [
-      ['Filename', 'Candidate Name', 'Email', 'Status', 'Login URL', 'Email Sent', 'Error'].join(','),
+      ['Filename', 'Student Name', 'Email', 'Status', 'Login URL', 'Email Sent', 'Error'].join(','),
       ...results.map((r) => [
         r.filename,
         r.candidate_name || '',
@@ -315,7 +316,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
         <CardHeader className="border-b border-border">
           <CardTitle className="flex items-center gap-2">
             <FileSpreadsheet className="w-5 h-5 text-primary" />
-            Bulk Candidate Upload (PDF + CSV)
+            Bulk Student Upload (PDF + CSV)
           </CardTitle>
         </CardHeader>
         <CardContent className="p-6">
@@ -445,7 +446,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
                   <Table>
                     <TableHeader className="sticky top-0 bg-muted">
                       <TableRow>
-                        <TableHead>Candidate</TableHead>
+                        <TableHead>Student</TableHead>
                         <TableHead>Email</TableHead>
                         <TableHead className="text-center">Status</TableHead>
                         <TableHead className="text-center">QR / Login</TableHead>
@@ -478,7 +479,7 @@ export default function BulkResumeUpload({ onComplete }: BulkResumeUploadProps) 
                                   variant="ghost"
                                   className="h-7 w-7"
                                   title="View QR Code"
-                                  onClick={() => showQRCode(result.candidate_name || 'Candidate', result.magic_token!)}
+                                  onClick={() => showQRCode(result.candidate_name || 'Student', result.magic_token!)}
                                 >
                                   <QrCode className="w-4 h-4 text-primary" />
                                 </Button>

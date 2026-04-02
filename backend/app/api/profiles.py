@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_user
+from app.core.security import get_current_admin
 from app.database import get_db
 from app.models import models
 from app.schemas.schemas import ProfileUpdate
 
-router = APIRouter(prefix="/api/profiles", tags=["profiles"], dependencies=[Depends(get_current_user)])
+router = APIRouter(prefix="/api/profiles", tags=["profiles"], dependencies=[Depends(get_current_admin)])
 
 
 def _tenant_id_from_user(current_user: models.User) -> int:
@@ -17,7 +17,7 @@ def _tenant_id_from_user(current_user: models.User) -> int:
 def get_user_profile(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
 
@@ -47,7 +47,7 @@ def create_or_update_profile(
     user_id: int,
     profile_data: ProfileUpdate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
 
@@ -82,7 +82,7 @@ def create_or_update_profile(
 def delete_user_profile(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_current_admin),
 ):
     tenant_id = _tenant_id_from_user(current_user)
     profile = (

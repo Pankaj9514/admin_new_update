@@ -23,6 +23,8 @@ python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 # Configure your .env file
+# Apply DB migrations (recommended)
+alembic upgrade head
 python3 main.py
 ```
 
@@ -31,6 +33,29 @@ python3 main.py
 cd frontend
 npm install
 npm run dev
+```
+
+### Migrations
+Database schema changes are managed with Alembic.
+
+```bash
+cd backend
+source venv/bin/activate
+alembic upgrade head
+```
+
+To generate a new migration:
+```bash
+cd backend
+source venv/bin/activate
+alembic revision --autogenerate -m "describe_change"
+```
+
+### Tests
+```bash
+cd backend
+source venv/bin/activate
+pytest
 ```
 
 ### Running with Docker

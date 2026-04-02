@@ -1,10 +1,12 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from redis import asyncio as aioredis
 from fastapi_cache import FastAPICache
 from fastapi_cache.backends.redis import RedisBackend
 import os
 import time
+from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -13,9 +15,13 @@ from app.database import engine
 from app.models import models
 
 # Import Routers
-from app.api import auth, users, dashboard, data, jobs, profiles, instance
+from app.api import auth, users, dashboard, data, jobs, profiles, instance, content, finance, university_ops
 
 app = FastAPI(title=settings.PROJECT_NAME)
+
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 extra_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
 allowed_origins = list(dict.fromkeys([
@@ -94,10 +100,25 @@ def _bootstrap_tenant_schema(conn) -> None:
         "users",
         "categories",
         "use_cases",
+        "courses",
+        "assessments",
         "magic_tokens",
         "user_profiles",
         "resume_upload_logs",
         "instance_config",
+        "instance_features",
+        "feature_toggle_audit_logs",
+        "domain_requests",
+        "finance_records",
+        "university_cohorts",
+        "university_cohort_memberships",
+        "university_course_assignments",
+        "university_student_course_activities",
+        "university_teacher_reviews",
+        "university_assessment_assignments",
+        "university_student_assessment_activities",
+        "university_teacher_assessment_reviews",
+        "university_activity_logs",
     ]
     for table_name in tenant_tables:
         if not _table_exists(conn, table_name):
@@ -197,6 +218,44 @@ def _bootstrap_tenant_schema(conn) -> None:
             )
         )
 
+    # Enforce one admin role per tenant when current data allows this unique constraint.
+    if _table_exists(conn, "users"):
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM users
+                        WHERE LOWER(COALESCE(user_type, '')) = 'admin'
+                        GROUP BY tenant_id
+                        HAVING COUNT(*) > 1
+                    ) THEN
+                        CREATE UNIQUE INDEX IF NOT EXISTS ux_users_single_admin_per_tenant
+                        ON users (tenant_id)
+                        WHERE LOWER(COALESCE(user_type, '')) = 'admin';
+                    END IF;
+                END $$;
+                """
+            )
+        )
+
+
+def wait_for_database(max_attempts: int = 30, delay_seconds: int = 2) -> None:
+    last_error = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("SELECT 1"))
+            return
+        except SQLAlchemyError as err:
+            last_error = err
+            print(f"!!! Database not ready (attempt {attempt}/{max_attempts}): {err}")
+            if attempt < max_attempts:
+                time.sleep(delay_seconds)
+    raise RuntimeError(f"Database connection failed after {max_attempts} attempts") from last_error
+
 
 def init_database_with_retry(max_attempts: int = 30, delay_seconds: int = 2) -> None:
     last_error = None
@@ -218,7 +277,13 @@ def init_database_with_retry(max_attempts: int = 30, delay_seconds: int = 2) -> 
 
 @app.on_event("startup")
 async def startup():
-    init_database_with_retry()
+    if settings.IS_PRODUCTION and settings.AUTO_SCHEMA_BOOTSTRAP:
+        raise RuntimeError("AUTO_SCHEMA_BOOTSTRAP must be disabled in production.")
+    if settings.AUTO_SCHEMA_BOOTSTRAP:
+        init_database_with_retry()
+    else:
+        wait_for_database()
+        print(">>> AUTO_SCHEMA_BOOTSTRAP disabled; expecting schema migrations to be managed externally")
     try:
         redis = aioredis.from_url(settings.REDIS_URL, encoding="utf8", decode_responses=True)
         FastAPICache.init(RedisBackend(redis), prefix="fastapi-cache")
@@ -234,6 +299,9 @@ app.include_router(data.router)
 app.include_router(jobs.router)
 app.include_router(profiles.router)
 app.include_router(instance.router)
+app.include_router(content.router)
+app.include_router(finance.router)
+app.include_router(university_ops.router)
 
 @app.get("/")
 def read_root():
@@ -241,4 +309,4 @@ def read_root():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=settings.DEBUG)

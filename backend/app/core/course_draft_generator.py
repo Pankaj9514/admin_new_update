@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from collections import Counter
 from typing import Any
 
 import requests
@@ -17,6 +18,73 @@ class DraftGenerationInput:
     source_text: str
     question_count: int
     tenant_id: int
+
+
+STOP_WORDS = {
+    "the",
+    "and",
+    "for",
+    "with",
+    "this",
+    "that",
+    "from",
+    "into",
+    "your",
+    "you",
+    "are",
+    "was",
+    "were",
+    "will",
+    "can",
+    "have",
+    "has",
+    "had",
+    "about",
+    "there",
+    "their",
+    "what",
+    "when",
+    "where",
+    "which",
+    "while",
+    "within",
+    "across",
+    "should",
+    "could",
+    "would",
+    "using",
+    "used",
+    "use",
+    "more",
+    "than",
+    "then",
+    "also",
+    "into",
+    "each",
+    "other",
+    "after",
+    "before",
+    "been",
+    "being",
+    "over",
+    "under",
+    "between",
+    "through",
+    "topic",
+    "course",
+    "lesson",
+    "module",
+    "include",
+    "includes",
+    "including",
+    "introduction",
+    "overview",
+    "chapter",
+    "section",
+    "unit",
+    "core",
+    "tasks",
+}
 
 
 def _slug_to_title(text: str) -> str:
@@ -82,6 +150,151 @@ def _sanitize_questions(raw_questions: Any) -> list[dict[str, Any]]:
     return cleaned
 
 
+def _extract_response_text(data: dict[str, Any]) -> str:
+    output_text = str(data.get("output_text") or "").strip()
+    if output_text:
+        return output_text
+
+    output = data.get("output")
+    if not isinstance(output, list):
+        return ""
+
+    parts: list[str] = []
+    for item in output:
+        if not isinstance(item, dict):
+            continue
+        content = item.get("content")
+        if not isinstance(content, list):
+            continue
+        for content_part in content:
+            if not isinstance(content_part, dict):
+                continue
+            maybe_text = content_part.get("text")
+            if isinstance(maybe_text, str) and maybe_text.strip():
+                parts.append(maybe_text)
+                continue
+            if isinstance(maybe_text, dict):
+                nested_text = maybe_text.get("value")
+                if isinstance(nested_text, str) and nested_text.strip():
+                    parts.append(nested_text)
+    return "\n".join(parts).strip()
+
+
+def _extract_source_topics(payload: DraftGenerationInput, limit: int = 8) -> list[str]:
+    topics: list[str] = []
+
+    source_title = _slug_to_title(payload.source_name)
+    if source_title and source_title.lower() != "generated course":
+        topics.append(source_title)
+
+    raw = str(payload.source_text or "")
+    if not raw.strip():
+        return topics[:limit]
+
+    normalized = re.sub(r"[^\w\s\-]", " ", raw, flags=re.UNICODE)
+    normalized = re.sub(r"\s+", " ", normalized).strip().lower()
+    raw_tokens = [token.strip("-_") for token in normalized.split(" ") if token.strip("-_")]
+    tokens = [token for token in raw_tokens if len(token) >= 4 and token not in STOP_WORDS and not token.isdigit()]
+    token_counts = Counter(tokens)
+
+    bigrams: list[str] = []
+    first_token_blocklist = {"learning", "course", "module", "topic", "assessment"}
+    for i in range(len(raw_tokens) - 1):
+        first, second = raw_tokens[i], raw_tokens[i + 1]
+        if (
+            len(first) >= 4
+            and len(second) >= 4
+            and first not in STOP_WORDS
+            and second not in STOP_WORDS
+            and first not in first_token_blocklist
+            and not first.isdigit()
+            and not second.isdigit()
+        ):
+            bigrams.append(f"{first} {second}")
+    bigram_counts = Counter(bigrams)
+
+    seen = {topic.lower() for topic in topics}
+    for phrase, _ in bigram_counts.most_common(limit * 3):
+        phrase_title = " ".join(part.capitalize() for part in phrase.split())
+        key = phrase_title.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        topics.append(phrase_title)
+        if len(topics) >= limit:
+            return topics[:limit]
+
+    for token, count in token_counts.most_common(limit * 3):
+        if count < 2:
+            continue
+        topic_title = " ".join(part.capitalize() for part in token.replace("-", " ").split())
+        key = topic_title.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        topics.append(topic_title)
+        if len(topics) >= limit:
+            break
+
+    return topics[:limit]
+
+
+def _source_aligned_questions(payload: DraftGenerationInput) -> list[dict[str, Any]]:
+    topics = _extract_source_topics(payload, limit=max(4, min(10, payload.question_count)))
+    if not topics:
+        topics = [_slug_to_title(payload.source_name)]
+
+    question_templates = [
+        lambda topic: {
+            "question": f"In {topic}, what is the best first action before execution?",
+            "options": [
+                f"Define scope, objective, and success criteria for {topic}",
+                "Skip planning and start implementation directly",
+                "Ignore assumptions and constraints",
+                "Use one fixed approach for every context",
+            ],
+            "correct_option_index": 0,
+        },
+        lambda topic: {
+            "question": f"Which approach shows correct practical understanding of {topic}?",
+            "options": [
+                "Memorize terms without applying them",
+                f"Apply {topic} in a realistic scenario with measurable output",
+                "Avoid documenting decisions and outcomes",
+                "Treat all edge cases as irrelevant",
+            ],
+            "correct_option_index": 1,
+        },
+        lambda topic: {
+            "question": f"When reviewing work related to {topic}, what should be checked first?",
+            "options": [
+                "Only formatting and visual style",
+                "Only speed of completion",
+                f"Accuracy, assumptions, and expected outcome for {topic}",
+                "Whether it matches a previous unrelated example",
+            ],
+            "correct_option_index": 2,
+        },
+        lambda topic: {
+            "question": f"Which mistake most often reduces quality in {topic} workflows?",
+            "options": [
+                "Validating with examples",
+                "Breaking large tasks into steps",
+                "Summarizing key outcomes",
+                f"Skipping verification and feedback loops in {topic}",
+            ],
+            "correct_option_index": 3,
+        },
+    ]
+
+    questions: list[dict[str, Any]] = []
+    for index in range(payload.question_count):
+        topic = topics[index % len(topics)]
+        template = question_templates[index % len(question_templates)]
+        questions.append(template(topic))
+    return questions
+
+
 def _fallback_draft(payload: DraftGenerationInput) -> dict[str, Any]:
     source_title = _slug_to_title(payload.source_name)
     course_title = f"{source_title} Course"
@@ -110,53 +323,7 @@ def _fallback_draft(payload: DraftGenerationInput) -> dict[str, Any]:
         },
     ]
 
-    questions = [
-        {
-            "question": "Which statement best captures the main objective of this module?",
-            "options": [
-                "Memorize unrelated facts",
-                "Understand and apply core concepts",
-                "Skip practical usage",
-                "Focus only on definitions",
-            ],
-            "correct_option_index": 1,
-        },
-        {
-            "question": "What is the strongest indicator that a learner understood the workflow?",
-            "options": [
-                "Can restate one definition",
-                "Can apply steps in a realistic scenario",
-                "Can copy examples without changes",
-                "Can avoid all collaboration",
-            ],
-            "correct_option_index": 1,
-        },
-        {
-            "question": "Why is a review and recap section important at the end?",
-            "options": [
-                "It reduces retention",
-                "It is only useful for experts",
-                "It reinforces key takeaways",
-                "It replaces practical learning",
-            ],
-            "correct_option_index": 2,
-        },
-    ]
-
-    while len(questions) < payload.question_count:
-        n = len(questions) + 1
-        questions.append(
-            {
-                "question": f"Scenario question {n}: which option reflects the most effective next action?",
-                "options": [
-                    "Delay all decisions",
-                    "Apply the structured approach",
-                    "Ignore source constraints",
-                    "Remove validation checks",
-                ],
-                "correct_option_index": 1,
-            }
-        )
+    questions = _source_aligned_questions(payload)
 
     return {
         "course_title": course_title,
@@ -168,7 +335,7 @@ def _fallback_draft(payload: DraftGenerationInput) -> dict[str, Any]:
         "role_tag": "Foundation Track",
         "micro_lessons": lessons,
         "assessment_title": assessment_title,
-        "assessment_questions": questions[: payload.question_count],
+        "assessment_questions": questions,
         "used_ai": False,
         "provider": "fallback",
     }
@@ -213,7 +380,8 @@ def _call_openai(payload: DraftGenerationInput) -> dict[str, Any] | None:
         "The JSON must include keys: course_title, course_description, topic_tag, role_tag, "
         "micro_lessons (array of 4-8 items with title, description, duration_minutes 3-7), "
         "assessment_title, assessment_questions (exactly "
-        f"{payload.question_count} items with question, options[4], correct_option_index 0-3)."
+        f"{payload.question_count} items with question, options[4], correct_option_index 0-3). "
+        "Assessment questions must be source-aligned and specific to the provided source excerpt."
     )
 
     req_body = {
@@ -265,26 +433,9 @@ def _call_openai(payload: DraftGenerationInput) -> dict[str, Any] | None:
             return None
 
         data = res.json()
-        output_text = ""
-        if isinstance(data, dict):
-            output_text = str(data.get("output_text") or "")
-            if not output_text:
-                output = data.get("output")
-                if isinstance(output, list):
-                    text_parts: list[str] = []
-                    for item in output:
-                        if not isinstance(item, dict):
-                            continue
-                        content = item.get("content")
-                        if not isinstance(content, list):
-                            continue
-                        for part in content:
-                            if isinstance(part, dict):
-                                maybe_text = part.get("text")
-                                if isinstance(maybe_text, str):
-                                    text_parts.append(maybe_text)
-                    output_text = "\n".join(text_parts)
-
+        if not isinstance(data, dict):
+            return None
+        output_text = _extract_response_text(data)
         parsed = _extract_json_object(output_text)
         return parsed
     except Exception:

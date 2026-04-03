@@ -40,9 +40,14 @@ class Settings:
     OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
     OPENAI_BASE_URL: str = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
     OPENAI_TIMEOUT_SECONDS: int = int(os.getenv("OPENAI_TIMEOUT_SECONDS", "45"))
+    OPENAI_TTS_MODEL: str = os.getenv("OPENAI_TTS_MODEL", "gpt-4o-mini-tts")
+    OPENAI_TTS_VOICE: str = os.getenv("OPENAI_TTS_VOICE", "alloy")
 
     # URLs
-    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "https://app.growqr.ai")
+    FRONTEND_URL: str = os.getenv(
+        "FRONTEND_URL",
+        "https://app.growqr.ai" if IS_PRODUCTION else "http://localhost:3000",
+    )
 
     # Auth
     SECRET_KEY: str = os.getenv("SECRET_KEY", "your-default-secret-key-for-dev" if not IS_PRODUCTION else "")
@@ -53,6 +58,26 @@ class Settings:
         os.getenv("AUTO_SCHEMA_BOOTSTRAP"),
         default=False,
     )
+    ENABLE_ADMIN_RESET_ENDPOINT: bool = _as_bool(
+        os.getenv("ENABLE_ADMIN_RESET_ENDPOINT"),
+        default=not IS_PRODUCTION,
+    )
+    # Optional local-dev helper: expose magic token/login URL in API response.
+    # Keep disabled unless explicitly required for local debugging.
+    EXPOSE_MAGIC_LINK_TOKEN: bool = _as_bool(
+        os.getenv("EXPOSE_MAGIC_LINK_TOKEN"),
+        default=False,
+    )
+    AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS: int = int(os.getenv("AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS", "10"))
+    AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS", "60"))
+    AUTH_MAGIC_LINK_RATE_LIMIT_MAX_REQUESTS: int = int(os.getenv("AUTH_MAGIC_LINK_RATE_LIMIT_MAX_REQUESTS", "5"))
+    AUTH_MAGIC_LINK_RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("AUTH_MAGIC_LINK_RATE_LIMIT_WINDOW_SECONDS", "60"))
+    AUTH_FORGOT_PASSWORD_RATE_LIMIT_MAX_REQUESTS: int = int(os.getenv("AUTH_FORGOT_PASSWORD_RATE_LIMIT_MAX_REQUESTS", "5"))
+    AUTH_FORGOT_PASSWORD_RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("AUTH_FORGOT_PASSWORD_RATE_LIMIT_WINDOW_SECONDS", "300"))
+    AUTH_RESEND_VERIFICATION_RATE_LIMIT_MAX_REQUESTS: int = int(os.getenv("AUTH_RESEND_VERIFICATION_RATE_LIMIT_MAX_REQUESTS", "5"))
+    AUTH_RESEND_VERIFICATION_RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("AUTH_RESEND_VERIFICATION_RATE_LIMIT_WINDOW_SECONDS", "300"))
+    AUTH_RESET_PASSWORD_RATE_LIMIT_MAX_REQUESTS: int = int(os.getenv("AUTH_RESET_PASSWORD_RATE_LIMIT_MAX_REQUESTS", "10"))
+    AUTH_RESET_PASSWORD_RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("AUTH_RESET_PASSWORD_RATE_LIMIT_WINDOW_SECONDS", "300"))
 
     if IS_PRODUCTION:
         if not DATABASE_URL:

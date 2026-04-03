@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi_cache import FastAPICache
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session
 from app.core.clerk import clerk_is_configured, send_clerk_invitation
 from app.core.config import settings
 from app.core.mail import send_email
+from app.core.rate_limit import enforce_rate_limit
 from app.core.security import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
     create_access_token,
+    enforce_password_policy,
     ensure_user_tenant,
     get_current_admin,
     get_or_create_default_tenant,
@@ -39,6 +41,10 @@ def _clear_cache() -> None:
         FastAPICache.clear(namespace="fastapi-cache")
     except Exception:
         return
+
+
+def _normalize_email(raw_email: str | None) -> str:
+    return str(raw_email or "").strip().lower()
 
 
 def _to_auth_user_payload(user: models.User) -> Dict[str, Any]:
@@ -89,6 +95,16 @@ def _get_valid_magic_token(db: Session, token: str, invalid_detail: str) -> mode
     if not magic_token:
         raise HTTPException(status_code=400, detail=invalid_detail)
     return magic_token
+
+
+def _user_from_magic_token(db: Session, magic_token: models.MagicToken) -> models.User | None:
+    normalized_email = _normalize_email(magic_token.email)
+    user_query = db.query(models.User).filter(
+        func.lower(func.coalesce(models.User.email, "")) == normalized_email
+    )
+    if magic_token.tenant_id:
+        user_query = user_query.filter(models.User.tenant_id == magic_token.tenant_id)
+    return user_query.first()
 
 
 def _queue_magic_email(
@@ -154,8 +170,19 @@ def _tenant_has_admin(db: Session, tenant_id: int) -> bool:
 
 
 @router.post("/login")
-def login(req: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == req.email).first()
+def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    enforce_rate_limit(
+        request,
+        bucket="auth:login",
+        max_requests=settings.AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=settings.AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+    )
+    normalized_email = _normalize_email(req.email)
+    user = (
+        db.query(models.User)
+        .filter(func.lower(func.coalesce(models.User.email, "")) == normalized_email)
+        .first()
+    )
 
     if not user or not verify_password(req.password, user.password_hash):
         raise HTTPException(
@@ -176,15 +203,20 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
 
 @router.post("/signup")
 def signup(req: Dict[str, Any], db: Session = Depends(get_db)):
-    email = req.get("email")
+    email = _normalize_email(req.get("email"))
     password = req.get("password")
     first_name = req.get("first_name", "")
     last_name = req.get("last_name", "")
 
     if not email or not password:
         raise HTTPException(status_code=400, detail="Email and password are required")
+    enforce_password_policy(str(password))
 
-    existing = db.query(models.User).filter(models.User.email == email).first()
+    existing = (
+        db.query(models.User)
+        .filter(func.lower(func.coalesce(models.User.email, "")) == email)
+        .first()
+    )
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
 
@@ -216,15 +248,30 @@ def signup(req: Dict[str, Any], db: Session = Depends(get_db)):
 
 
 @router.post("/generate-magic-link")
-def generate_magic_link(req: Dict[str, str], background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    email = req.get("email")
+def generate_magic_link(
+    req: Dict[str, str],
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    enforce_rate_limit(
+        request,
+        bucket="auth:generate_magic_link",
+        max_requests=settings.AUTH_MAGIC_LINK_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=settings.AUTH_MAGIC_LINK_RATE_LIMIT_WINDOW_SECONDS,
+    )
+    email = _normalize_email(req.get("email"))
     if not email:
         raise HTTPException(status_code=400, detail="Email is required")
 
     name_part = email.split("@")[0]
     display_name = name_part.replace(".", " ").replace("_", " ").title()
 
-    user = db.query(models.User).filter(models.User.email == email).first()
+    user = (
+        db.query(models.User)
+        .filter(func.lower(func.coalesce(models.User.email, "")) == email)
+        .first()
+    )
     if user:
         user = ensure_user_tenant(db, user)
     else:
@@ -274,22 +321,42 @@ def generate_magic_link(req: Dict[str, str], background_tasks: BackgroundTasks, 
         source="magic_link_login",
     )
 
-    return {
+    response: Dict[str, Any] = {
         "success": True,
-        "token": token,
         "email_queued": True,
         "provider": email_provider,
         "message": f"Magic link process started for {email}",
     }
+    # Only expose raw token/link when explicitly enabled for local debugging.
+    if settings.EXPOSE_MAGIC_LINK_TOKEN:
+        response["token"] = token
+        response["login_url"] = login_url
+
+    return response
 
 
 @router.post("/forgot-password")
-def forgot_password(req: Dict[str, str], background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    email = (req.get("email") or "").strip().lower()
+def forgot_password(
+    req: Dict[str, str],
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    enforce_rate_limit(
+        request,
+        bucket="auth:forgot_password",
+        max_requests=settings.AUTH_FORGOT_PASSWORD_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=settings.AUTH_FORGOT_PASSWORD_RATE_LIMIT_WINDOW_SECONDS,
+    )
+    email = _normalize_email(req.get("email"))
     if not email:
         raise HTTPException(status_code=400, detail="Email is required")
 
-    user = db.query(models.User).filter(models.User.email == email).first()
+    user = (
+        db.query(models.User)
+        .filter(func.lower(func.coalesce(models.User.email, "")) == email)
+        .first()
+    )
     if not user:
         return {
             "success": True,
@@ -314,17 +381,25 @@ def forgot_password(req: Dict[str, str], background_tasks: BackgroundTasks, db: 
     )
     background_tasks.add_task(send_email, user.email, subject, body, display_name, reset_url, "Reset Password")
 
-    return {
+    response: Dict[str, Any] = {
         "success": True,
-        "message": "Password reset link generated.",
-        "reset_token": reset_token,
-        "email": user.email,
-        "first_name": display_name,
+        "message": "If an account exists with this email, you will receive a reset link.",
     }
+    if settings.EXPOSE_MAGIC_LINK_TOKEN:
+        response["reset_token"] = reset_token
+        response["email"] = user.email
+        response["first_name"] = display_name
+    return response
 
 
 @router.post("/reset-password")
-def reset_password(req: Dict[str, str], db: Session = Depends(get_db)):
+def reset_password(req: Dict[str, str], request: Request, db: Session = Depends(get_db)):
+    enforce_rate_limit(
+        request,
+        bucket="auth:reset_password",
+        max_requests=settings.AUTH_RESET_PASSWORD_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=settings.AUTH_RESET_PASSWORD_RATE_LIMIT_WINDOW_SECONDS,
+    )
     reset_token = (req.get("reset_token") or "").strip()
     new_password = (req.get("new_password") or req.get("password") or "").strip()
 
@@ -332,15 +407,11 @@ def reset_password(req: Dict[str, str], db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Reset token is required")
     if not new_password:
         raise HTTPException(status_code=400, detail="New password is required")
-    if len(new_password) < 6:
-        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    enforce_password_policy(new_password)
 
     magic_token = _get_valid_magic_token(db, reset_token, "Invalid or expired reset link")
 
-    user_query = db.query(models.User).filter(models.User.email == magic_token.email)
-    if magic_token.tenant_id:
-        user_query = user_query.filter(models.User.tenant_id == magic_token.tenant_id)
-    user = user_query.first()
+    user = _user_from_magic_token(db, magic_token)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -355,14 +426,29 @@ def reset_password(req: Dict[str, str], db: Session = Depends(get_db)):
 
 
 @router.post("/resend-verification")
-def resend_verification(req: Dict[str, str], background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    email = (req.get("email") or "").strip().lower()
+def resend_verification(
+    req: Dict[str, str],
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    enforce_rate_limit(
+        request,
+        bucket="auth:resend_verification",
+        max_requests=settings.AUTH_RESEND_VERIFICATION_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=settings.AUTH_RESEND_VERIFICATION_RATE_LIMIT_WINDOW_SECONDS,
+    )
+    email = _normalize_email(req.get("email"))
     if not email:
         raise HTTPException(status_code=400, detail="Email is required")
 
-    user = db.query(models.User).filter(models.User.email == email).first()
+    user = (
+        db.query(models.User)
+        .filter(func.lower(func.coalesce(models.User.email, "")) == email)
+        .first()
+    )
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        return {"success": True, "message": "If an account exists, a verification email has been sent."}
 
     user = ensure_user_tenant(db, user)
     display_name = (user.first_name or user.email.split("@")[0] if user.email else "User").strip()
@@ -382,11 +468,14 @@ def resend_verification(req: Dict[str, str], background_tasks: BackgroundTasks, 
     )
     background_tasks.add_task(send_email, user.email, subject, body, display_name, verify_url, "Verify Email")
 
-    return {
+    response: Dict[str, Any] = {
         "success": True,
-        "verification_token": verification_token,
-        "first_name": display_name or "User",
+        "message": "If an account exists, a verification email has been sent.",
     }
+    if settings.EXPOSE_MAGIC_LINK_TOKEN:
+        response["verification_token"] = verification_token
+        response["first_name"] = display_name or "User"
+    return response
 
 
 @router.get("/verify-magic-link")
@@ -398,10 +487,7 @@ def verify_magic_link(token: str, db: Session = Depends(get_db)):
     now = datetime.utcnow()
     is_expired = bool(magic_token.expires_at and magic_token.expires_at <= now)
 
-    user_query = db.query(models.User).filter(models.User.email == magic_token.email)
-    if magic_token.tenant_id:
-        user_query = user_query.filter(models.User.tenant_id == magic_token.tenant_id)
-    user = user_query.first()
+    user = _user_from_magic_token(db, magic_token)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -444,10 +530,7 @@ def verify_magic_link(token: str, db: Session = Depends(get_db)):
 def verify_email(token: str, db: Session = Depends(get_db)):
     magic_token = _get_valid_magic_token(db, token, "Invalid or expired verification link")
 
-    user_query = db.query(models.User).filter(models.User.email == magic_token.email)
-    if magic_token.tenant_id:
-        user_query = user_query.filter(models.User.tenant_id == magic_token.tenant_id)
-    user = user_query.first()
+    user = _user_from_magic_token(db, magic_token)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
@@ -467,6 +550,7 @@ def verify_email(token: str, db: Session = Depends(get_db)):
 @router.post("/generate-token/{user_id}")
 def generate_token_for_user(
     user_id: int,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_admin),
 ):
@@ -495,5 +579,32 @@ def generate_token_for_user(
     db.add(user)
     db.commit()
 
+    login_url = f"{settings.FRONTEND_URL}/magic-login?token={token}"
+    display_name = ((user.first_name or user.email.split("@")[0]) if user.email else "User").strip()
+    subject = "Your Magic Login Link"
+    body = (
+        f"Hello {display_name},\n\nUse the link below to log in to your dashboard:\n\n{login_url}\n\n"
+        f"This link expires in {MAGIC_TOKEN_TTL_DAYS} days."
+    )
+    email_provider = _queue_magic_email(
+        background_tasks=background_tasks,
+        email=user.email,
+        display_name=display_name,
+        token=token,
+        subject=subject,
+        body=body,
+        cta_url=login_url,
+        source="admin_generated_magic_link",
+    )
+
     _clear_cache()
-    return {"success": True, "token": token, "user_id": user.id}
+    response: Dict[str, Any] = {
+        "success": True,
+        "user_id": user.id,
+        "provider": email_provider,
+        "message": "Magic login link regenerated and sent.",
+    }
+    if settings.EXPOSE_MAGIC_LINK_TOKEN:
+        response["token"] = token
+        response["login_url"] = login_url
+    return response

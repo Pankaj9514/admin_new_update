@@ -9,6 +9,7 @@ import {
   CourseContent,
   AssessmentContent,
   GeneratedCourseDraft,
+  GeneratedUseCaseScenario,
   FinanceRecord,
   FinanceRecordStatus,
   FinanceRecordType,
@@ -66,8 +67,8 @@ export async function fetchCandidateById(id: number): Promise<User> {
   return apiFetch<User>(`/candidates/${id}`);
 }
 
-export async function regenerateCandidateQR(id: number): Promise<{ success: boolean; token: string }> {
-  return apiFetch<{ success: boolean; token: string }>(`/candidates/${id}/regenerate-qr`, {
+export async function regenerateCandidateQR(id: number): Promise<{ success: boolean; message?: string; token?: string }> {
+  return apiFetch<{ success: boolean; message?: string; token?: string }>(`/candidates/${id}/regenerate-qr`, {
     method: 'POST'
   });
 }
@@ -203,6 +204,21 @@ export async function deleteUseCase(id: number): Promise<void> {
   });
 }
 
+export async function generateUseCaseScenario(payload: {
+  scenario_title: string;
+  industry: string;
+  role_practiced: string;
+  difficulty?: string;
+  situation_description: string;
+  system_prompt_hint?: string;
+  category_name?: string;
+}): Promise<GeneratedUseCaseScenario> {
+  return apiFetch<GeneratedUseCaseScenario>('/use-cases/generate-scenario', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 // Content APIs (courses + assessments)
 export async function fetchCourseRecords(params: {
   search?: string;
@@ -225,10 +241,20 @@ export async function generateCourseDraft(payload: {
   file?: File;
   source_url?: string;
   question_count?: number;
+  generate_presenter?: boolean;
+  presenter_name?: string;
+  presenter_voice?: string;
 }): Promise<GeneratedCourseDraft> {
   const formData = new FormData();
   formData.append("source_type", payload.source_type);
   formData.append("question_count", String(payload.question_count ?? 5));
+  formData.append("generate_presenter", String(Boolean(payload.generate_presenter ?? true)));
+  if (payload.presenter_name) {
+    formData.append("presenter_name", payload.presenter_name);
+  }
+  if (payload.presenter_voice) {
+    formData.append("presenter_voice", payload.presenter_voice);
+  }
   if (payload.source_url) {
     formData.append("source_url", payload.source_url);
   }
@@ -598,7 +624,7 @@ export async function verifyEmail(token: string): Promise<{ success: boolean; to
   return apiFetch<any>(`/auth/verify-email?token=${token}`);
 }
 
-export async function resendVerification(email: string): Promise<{ success: boolean; verification_token: string; first_name: string }> {
+export async function resendVerification(email: string): Promise<{ success: boolean; message?: string; verification_token?: string; first_name?: string }> {
   return apiFetch<any>('/auth/resend-verification', {
     method: 'POST',
     body: JSON.stringify({ email })
@@ -617,12 +643,15 @@ export async function sendPasswordResetEmail(email: string, firstName: string, r
   // Logic exists in backend
 }
 
-export async function generateMagicToken(userId: number): Promise<string> {
-  const result = await apiFetch<any>(`/auth/generate-token/${userId}`, { method: 'POST' });
-  return result.token;
+export async function generateMagicToken(
+  userId: number,
+): Promise<{ success: boolean; message?: string; provider?: string; token?: string; login_url?: string }> {
+  return apiFetch<any>(`/auth/generate-token/${userId}`, { method: 'POST' });
 }
 
-export async function generateMagicLink(email: string): Promise<{ success: boolean; token: string }> {
+export async function generateMagicLink(
+  email: string,
+): Promise<{ success: boolean; token?: string; login_url?: string; provider?: string; message?: string }> {
   return apiFetch('/auth/generate-magic-link', {
     method: 'POST',
     body: JSON.stringify({ email })

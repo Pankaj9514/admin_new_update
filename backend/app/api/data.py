@@ -4,10 +4,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.scenario_generator import ScenarioGenerationInput, generate_scenario
 from app.core.security import get_current_admin
 from app.database import get_db
 from app.models import models
-from app.schemas.schemas import CategoryCreate, CategoryUpdate, UseCaseCreate, UseCaseUpdate
+from app.schemas.schemas import (
+    CategoryCreate,
+    CategoryUpdate,
+    UseCaseCreate,
+    UseCaseScenarioGenerateRequest,
+    UseCaseScenarioGenerateResponse,
+    UseCaseUpdate,
+)
 
 router = APIRouter(prefix="/api", tags=["data"], dependencies=[Depends(get_current_admin)])
 
@@ -115,6 +123,41 @@ def list_use_cases(
     if category_id:
         query = query.filter(models.UseCase.category_id == category_id)
     return query.all()
+
+
+@router.post('/use-cases/generate-scenario', response_model=UseCaseScenarioGenerateResponse)
+def generate_use_case_scenario(
+    payload: UseCaseScenarioGenerateRequest,
+    current_user: models.User = Depends(get_current_admin),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    scenario_title = str(payload.scenario_title or "").strip()
+    industry = str(payload.industry or "").strip()
+    role_practiced = str(payload.role_practiced or "").strip()
+    situation_description = str(payload.situation_description or "").strip()
+
+    if not scenario_title:
+        raise HTTPException(status_code=400, detail="Scenario title is required")
+    if not industry:
+        raise HTTPException(status_code=400, detail="Industry is required")
+    if not role_practiced:
+        raise HTTPException(status_code=400, detail="Role being practiced is required")
+    if not situation_description:
+        raise HTTPException(status_code=400, detail="Situation description is required")
+
+    generated = generate_scenario(
+        ScenarioGenerationInput(
+            scenario_title=scenario_title,
+            industry=industry,
+            role_practiced=role_practiced,
+            difficulty=str(payload.difficulty or "Medium"),
+            situation_description=situation_description,
+            system_prompt_hint=str(payload.system_prompt_hint or ""),
+            category_name=str(payload.category_name or ""),
+            tenant_id=tenant_id,
+        )
+    )
+    return generated
 
 
 @router.post('/use-cases')

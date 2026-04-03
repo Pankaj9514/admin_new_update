@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Loader2, Eye, EyeOff } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { forgotPassword, sendPasswordResetEmail, generateMagicLink } from '@/lib/database';
+import { forgotPassword, generateMagicLink } from '@/lib/database';
 import growqrLogo from '@/assets/growqr-logo.jpg';
 import { useRouter } from 'next/navigation';
 
@@ -22,6 +22,7 @@ export default function LoginPage() {
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [isMagicLink, setIsMagicLink] = useState(false);
   const [magicLink, setMagicLink] = useState('');
+  const [magicLinkSent, setMagicLinkSent] = useState(false);
   const { login, signup } = useAuth();
   const { toast } = useToast();
   const router = useRouter();
@@ -32,25 +33,11 @@ export default function LoginPage() {
 
     if (isForgotPassword) {
       try {
-        const result = await forgotPassword(email);
-        if (result.reset_token && result.email) {
-          // Send password reset email
-          await sendPasswordResetEmail(
-            result.email,
-            result.first_name || 'User',
-            result.reset_token,
-            window.location.origin
-          );
-          toast({
-            title: 'Reset Link Sent',
-            description: 'Check your email for the password reset link.',
-          });
-        } else {
-          toast({
-            title: 'Reset Link Sent',
-            description: 'If an account exists with this email, you will receive a reset link.',
-          });
-        }
+        await forgotPassword(email);
+        toast({
+          title: 'Reset Link Sent',
+          description: 'If an account exists with this email, you will receive a reset link.',
+        });
         setIsForgotPassword(false);
         setEmail('');
       } catch (error) {
@@ -68,11 +55,15 @@ export default function LoginPage() {
       try {
         const result = await generateMagicLink(email);
         if (result.success) {
-          const link = `${window.location.origin}/magic-login?token=${result.token}`;
+          const fallbackLocalLink = result.token ? `${window.location.origin}/magic-login?token=${result.token}` : '';
+          const link = result.login_url || fallbackLocalLink;
           setMagicLink(link);
+          setMagicLinkSent(true);
           toast({
-            title: 'Magic Link Generated',
-            description: 'Your login link is ready below.',
+            title: link ? 'Magic Link Generated' : 'Magic Link Sent',
+            description: link
+              ? 'Your login link is ready below.'
+              : 'Check your inbox for the magic login link.',
           });
         }
       } catch (error) {
@@ -270,13 +261,15 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            {magicLink && (
+            {(magicLink || magicLinkSent) && (
               <div className="mt-6 p-4 bg-primary/10 rounded-lg border border-primary/20 animate-fade-in text-center">
                 <p className="text-sm font-medium text-primary">
-                  Login link has been generated.
+                  {magicLink ? 'Login link has been generated.' : 'Magic link has been sent to your email.'}
                 </p>
                 <p className="text-[10px] text-muted-foreground mt-2 italic">
-                  In a production app, this would be sent to your inbox.
+                  {magicLink
+                    ? 'In production, this link should only be delivered through email.'
+                    : 'Check your inbox and spam folder if you do not see it.'}
                 </p>
               </div>
             )}
@@ -303,6 +296,7 @@ export default function LoginPage() {
                         setIsSignUp(!isSignUp);
                         setIsMagicLink(false);
                         setMagicLink('');
+                        setMagicLinkSent(false);
                       }}
                       className="text-primary hover:underline font-medium"
                     >
@@ -316,6 +310,7 @@ export default function LoginPage() {
                       onClick={() => {
                         setIsMagicLink(!isMagicLink);
                         setMagicLink('');
+                        setMagicLinkSent(false);
                       }}
                       className="text-sm text-primary hover:underline"
                     >

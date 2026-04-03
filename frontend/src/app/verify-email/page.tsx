@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { verifyEmail, resendVerification, sendVerificationEmail } from '@/lib/database';
+import { verifyEmail, resendVerification } from '@/lib/database';
 import { useToast } from '@/hooks/use-toast';
 import { CheckCircle, XCircle, Loader2, Mail, ArrowLeft } from 'lucide-react';
 import logo from '@/assets/growqr-logo.jpg';
@@ -67,13 +67,6 @@ export default function VerifyEmailPage() {
     try {
       const result = await resendVerification(email);
       if (result.success) {
-        // Send the verification email
-        await sendVerificationEmail(
-          email,
-          result.first_name,
-          result.verification_token,
-          window.location.origin
-        );
         toast({
           title: "Verification email sent!",
           description: "Please check your inbox for the new verification link.",

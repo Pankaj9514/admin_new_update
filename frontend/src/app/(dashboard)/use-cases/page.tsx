@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Download,
+  Loader2,
   Plus,
   Search,
   Sparkles,
@@ -16,6 +17,7 @@ import {
   deleteUseCase,
   fetchCategories,
   fetchUseCases,
+  generateUseCaseScenario,
   updateUseCase,
 } from "@/lib/database";
 
@@ -161,6 +163,9 @@ export default function UseCasesPage() {
   const [useCases, setUseCases] = useState<UseCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiProgress, setAiProgress] = useState(0);
+  const [aiProgressLabel, setAiProgressLabel] = useState("");
 
   const [search, setSearch] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<"all" | Difficulty>("all");
@@ -247,6 +252,9 @@ export default function UseCasesPage() {
     setFormRetired(false);
     setFormLearnerIds([]);
     setPreviewQuestion("");
+    setAiGenerating(false);
+    setAiProgress(0);
+    setAiProgressLabel("");
   };
 
   const openCreate = () => {
@@ -327,7 +335,7 @@ export default function UseCasesPage() {
       toast({ title: "Validation", description: "Situation description max is 500 chars.", variant: "destructive" });
       return;
     }
-    if (!formSystemPrompt.trim()) {
+    if (editingUseCaseId && !formSystemPrompt.trim()) {
       toast({ title: "Validation", description: "System prompt is required.", variant: "destructive" });
       return;
     }
@@ -340,14 +348,84 @@ export default function UseCasesPage() {
       return;
     }
 
+    let generatedTitle = formName.trim();
+    let generatedSituationDescription = formSituationDescription.trim();
+    let generatedSystemPrompt = formSystemPrompt.trim();
+    let generatedSampleQuestion = "";
+
+    let aiProgressInterval: number | null = null;
+    if (!editingUseCaseId) {
+      setAiGenerating(true);
+      setAiProgress(8);
+      setAiProgressLabel("Sending context to AI...");
+      aiProgressInterval = window.setInterval(() => {
+        setAiProgress((prev) => (prev < 85 ? prev + 7 : prev));
+      }, 450);
+      try {
+        const roleTagName = categories.find((entry) => entry.id === formCategoryId)?.name || "";
+        setAiProgressLabel("Generating scenario draft...");
+        const generated = await generateUseCaseScenario({
+          scenario_title: generatedTitle,
+          industry: formIndustry.trim(),
+          role_practiced: formRolePracticed.trim(),
+          difficulty: formDifficulty,
+          situation_description: generatedSituationDescription,
+          system_prompt_hint: generatedSystemPrompt,
+          category_name: roleTagName,
+        });
+
+        generatedTitle = String(generated.scenario_title || generatedTitle).trim();
+        generatedSituationDescription = String(generated.situation_description || generatedSituationDescription).trim();
+        generatedSystemPrompt = String(generated.system_prompt || generatedSystemPrompt).trim();
+        generatedSampleQuestion = String(generated.sample_question || "").trim();
+
+        setFormName(generatedTitle);
+        setFormSituationDescription(generatedSituationDescription);
+        setFormSystemPrompt(generatedSystemPrompt);
+        setPreviewQuestion(generatedSampleQuestion);
+        setAiProgress(100);
+        setAiProgressLabel(
+          generated.used_ai
+            ? `Generated via ${generated.provider}.`
+            : "AI unavailable; fallback template generated.",
+        );
+      } catch (error) {
+        setAiProgressLabel("AI generation failed. Using manual draft.");
+        toast({
+          title: "AI generation failed",
+          description:
+            error instanceof Error
+              ? error.message
+              : "Could not generate scenario from backend AI. Using manual content.",
+          variant: "destructive",
+        });
+      } finally {
+        if (aiProgressInterval !== null) {
+          window.clearInterval(aiProgressInterval);
+        }
+        setTimeout(() => {
+          setAiGenerating(false);
+        }, 450);
+      }
+    }
+
+    if (!generatedSystemPrompt.trim()) {
+      toast({
+        title: "Validation",
+        description: "System prompt is required. Enter it manually or retry AI generation.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const learnerResults = formAssigned ? buildLearnerResults(formLearnerIds) : [];
     const metrics = computeMetrics(learnerResults);
     const meta: ScenarioMeta = {
       industry: formIndustry,
       rolePracticed: formRolePracticed,
       difficulty: formDifficulty,
-      situationDescription: formSituationDescription,
-      systemPrompt: formSystemPrompt,
+      situationDescription: generatedSituationDescription,
+      systemPrompt: generatedSystemPrompt,
       assigned: formAssigned && !formRetired,
       retired: formRetired,
       assignedLearnerIds: formAssigned ? formLearnerIds : [],
@@ -357,7 +435,7 @@ export default function UseCasesPage() {
     };
 
     const payload: Partial<UseCase> = {
-      name: formName.trim(),
+      name: generatedTitle,
       category_id: formCategoryId,
       status: formRetired ? "inactive" : "active",
       description: encodeMeta(meta),
@@ -757,12 +835,28 @@ export default function UseCasesPage() {
                   <button
                     type="button"
                     onClick={createSampleQuestion}
+                    disabled={aiGenerating}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-orange-600"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     Preview Sample Question
                   </button>
                 </div>
+
+                {(aiGenerating || aiProgress > 0) && (
+                  <div className="mt-3 rounded-lg border border-orange-200 bg-white px-3 py-2">
+                    <div className="mb-1 flex items-center justify-between text-[11px] text-slate-600">
+                      <span>{aiProgressLabel || "Generating scenario..."}</span>
+                      <span>{Math.max(0, Math.min(100, aiProgress))}%</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-100">
+                      <div
+                        className="h-2 rounded-full bg-orange-500 transition-all duration-300"
+                        style={{ width: `${Math.max(0, Math.min(100, aiProgress))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {previewQuestion && (
                   <div className="mt-3 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-sm text-orange-800">
@@ -851,7 +945,7 @@ export default function UseCasesPage() {
                 type="button"
                 onClick={() => setIsEditorOpen(false)}
                 className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                disabled={saving}
+                disabled={saving || aiGenerating}
               >
                 Cancel
               </button>
@@ -859,9 +953,14 @@ export default function UseCasesPage() {
                 type="button"
                 onClick={handleSaveScenario}
                 className="rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-600 disabled:opacity-60"
-                disabled={saving}
+                disabled={saving || aiGenerating}
               >
-                {saving ? "Saving..." : editingUseCaseId ? "Save Scenario" : "Create Scenario"}
+                {aiGenerating ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating via AI...
+                  </span>
+                ) : saving ? "Saving..." : editingUseCaseId ? "Save Scenario" : "Create Scenario"}
               </button>
             </div>
           </div>

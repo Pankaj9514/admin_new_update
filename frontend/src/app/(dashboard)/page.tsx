@@ -37,7 +37,7 @@ import {
   Cell,
 } from 'recharts';
 import { fetchDashboardStats, DashboardStats } from '@/lib/database';
-import { clearAuthSession } from '@/lib/api';
+import { clearAuthSession, getApiBase } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 
 // Default empty stats
@@ -213,6 +213,36 @@ export default function DashboardPage() {
   const getAvatarStyle = (gender?: string) => {
     const normalized = (gender || "").toLowerCase();
     return normalized.startsWith("f") || normalized === "girl" ? "lorelei" : "adventurer";
+  };
+  const backendOrigin = getApiBase().replace(/\/api\/?$/, '');
+  const resolveProfilePhotoUrl = (value?: string | null) => {
+    const normalized = String(value || '').trim();
+    if (!normalized) return null;
+    if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+      try {
+        const parsed = new URL(normalized);
+        const path = parsed.pathname || '';
+        if (path.startsWith('/uploads/')) return `${backendOrigin}/static${path}`;
+        if (path.startsWith('/static/')) return `${backendOrigin}${path}${parsed.search || ''}`;
+        return normalized;
+      } catch {
+        return normalized;
+      }
+    }
+    const normalizedPath = normalized.startsWith('/') ? normalized : `/${normalized}`;
+    const finalPath = normalizedPath.startsWith('/uploads/') ? `/static${normalizedPath}` : normalizedPath;
+    return `${backendOrigin}${finalPath}`;
+  };
+  const buildInitialsAvatarDataUrl = (name?: string | null) => {
+    const safeName = String(name || "User").trim();
+    const initials = safeName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("") || "U";
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'><rect width='96' height='96' rx='48' fill='#FCE7DB'/><text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-size='34' font-weight='700' fill='#1F2937'>${initials}</text></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
   };
   const totalAssessments = Math.max(stats.totalAssessments ?? 0, 1);
   const totalAssessmentTarget = Math.max((stats.totalAssessments ?? 0) + inProgressUsers, 1);
@@ -488,6 +518,8 @@ export default function DashboardPage() {
                   const detailParts = (activity.activityDetail || "").split(" • ");
                   const target = detailParts[0] || activity.email;
                   const meta = detailParts.slice(1).join(" • ");
+                  const activityPhotoUrl = resolveProfilePhotoUrl(activity.profilePhotoUrl);
+                  const fallbackAvatarUrl = buildInitialsAvatarDataUrl(activity.actor);
                   return (
                     <div
                       key={activity.id || `${activity.actor}-${index}`}
@@ -496,9 +528,15 @@ export default function DashboardPage() {
                       <div className="flex items-start gap-4">
                         <div className="h-12 w-12 rounded-full border border-primary/20 bg-primary/5 flex items-center justify-center overflow-hidden shrink-0">
                           <img
-                            src={`https://api.dicebear.com/7.x/${getAvatarStyle(activity.gender)}/svg?seed=${encodeURIComponent(activity.avatarSeed || activity.actor || String(index))}`}
+                            src={activityPhotoUrl || fallbackAvatarUrl}
                             alt={activity.actor}
                             className="h-11 w-11 rounded-full object-cover"
+                            onError={(event) => {
+                              const img = event.currentTarget;
+                              if (img.src !== fallbackAvatarUrl) {
+                                img.src = fallbackAvatarUrl;
+                              }
+                            }}
                           />
                         </div>
                         <div className="min-w-0 flex-1">

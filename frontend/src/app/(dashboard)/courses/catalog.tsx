@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   FileSignature,
   FileText,
+  PlayCircle,
   Users,
   Workflow,
   type LucideIcon,
@@ -31,6 +32,10 @@ export type Course = {
     title: string;
     description: string;
     durationMinutes: number;
+    script?: string;
+    audioUrl?: string;
+    presenterName?: string;
+    presenterAvatarUrl?: string;
   }>;
   createdAt: string;
 };
@@ -60,6 +65,15 @@ const normalizeCourseCategory = (rawValue?: string): CourseCategory => {
   return "DEVELOPMENTS";
 };
 
+const resolveAssetUrl = (value?: string): string => {
+  const normalized = String(value || "").trim();
+  if (!normalized) return "";
+  if (normalized.startsWith("http://") || normalized.startsWith("https://")) return normalized;
+  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api").replace(/\/api\/?$/, "");
+  const path = normalized.startsWith("/") ? normalized : `/${normalized}`;
+  return `${base}${path}`;
+};
+
 export const mapCourseRecord = (record: CourseContent): Course => {
   const title = record.version && record.version > 1 ? `${record.title} v${record.version}` : record.title;
   const studentsCount = Number(record.students_count || 0);
@@ -73,6 +87,26 @@ export const mapCourseRecord = (record: CourseContent): Course => {
         title: String(lesson.title || `Micro-Lesson ${index + 1}`),
         description: String(lesson.description || ""),
         durationMinutes: Math.max(3, Math.min(7, Number.isFinite(rawDuration) ? rawDuration : 5)),
+        script: lesson.script ? String(lesson.script) : "",
+        audioUrl: resolveAssetUrl(
+          lesson.audioUrl
+          ? String(lesson.audioUrl)
+          : lesson.audio_url
+            ? String(lesson.audio_url)
+            : "",
+        ),
+        presenterName: lesson.presenterName
+          ? String(lesson.presenterName)
+          : lesson.presenter_name
+            ? String(lesson.presenter_name)
+            : "",
+        presenterAvatarUrl: resolveAssetUrl(
+          lesson.presenterAvatarUrl
+          ? String(lesson.presenterAvatarUrl)
+          : lesson.presenter_avatar_url
+            ? String(lesson.presenter_avatar_url)
+            : "",
+        ),
       };
     });
 
@@ -186,8 +220,17 @@ function StarRating({ rating }: { rating: number }) {
   );
 }
 
-export function CourseCard({ course, onOpen }: { course: Course; onOpen: (course: Course) => void }) {
+export function CourseCard({
+  course,
+  onOpen,
+  onPlay,
+}: {
+  course: Course;
+  onOpen: (course: Course) => void;
+  onPlay?: (course: Course) => void;
+}) {
   const catStyle = categoryColors[course.category] || categoryColors.DEVELOPMENTS;
+  const hasNarration = course.microLessons.some((lesson) => Boolean(lesson.audioUrl));
 
   return (
     <article
@@ -239,7 +282,22 @@ export function CourseCard({ course, onOpen }: { course: Course; onOpen: (course
             {course.price}
           </span>
         </div>
-        <p className="mt-3 text-xs font-semibold text-[#ea580b]">View full content</p>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-[#ea580b]">View full content</p>
+          {hasNarration && onPlay ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onPlay(course);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 transition hover:bg-orange-100"
+            >
+              <PlayCircle className="h-3.5 w-3.5" />
+              Play Course
+            </button>
+          ) : null}
+        </div>
       </div>
     </article>
   );

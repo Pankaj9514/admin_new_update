@@ -76,7 +76,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import * as XLSX from 'xlsx';
-import { fetchCandidates, updateUser, deleteUser, bulkUpdateCandidates, bulkDeleteCandidates, regenerateCandidateQR, resetCandidateLogin, generateMagicToken, sendMagicLinkEmail, User, UserType } from '@/lib/database';
+import { fetchCandidates, updateUser, deleteUser, bulkUpdateCandidates, bulkDeleteCandidates, regenerateCandidateQR, resetCandidateLogin, generateMagicToken, User, UserType } from '@/lib/database';
 import { clearAuthSession } from '@/lib/api';
 import UserDetailModal from '@/components/admin/UserDetailModal';
 import EditUserModal from '@/components/admin/EditUserModal';
@@ -137,14 +137,13 @@ export default function CandidateManagementPage() {
   const handleRegenerateMagicLink = async (candidate: User) => {
     setRegenerating(true);
     try {
-      const newToken = await generateMagicToken(candidate.id);
-      // Send magic link email
-      await sendMagicLinkEmail(candidate.email, candidate.first_name, newToken, window.location.origin);
-      toast({ title: 'Success', description: 'New login link generated and emailed to student.' });
+      const result = await generateMagicToken(candidate.id);
+      const newToken = result.token;
+      toast({ title: 'Success', description: result.message || 'New login link generated and emailed to student.' });
       // Refresh the list to get updated metadata
       loadCandidates();
       // Update QR dialog if open
-      if (qrCandidate?.id === candidate.id) {
+      if (qrCandidate?.id === candidate.id && newToken) {
         setQrCandidate({ ...candidate, metadata: { ...(candidate.metadata as Record<string, unknown>), magic_token: newToken } });
       }
     } catch (error) {

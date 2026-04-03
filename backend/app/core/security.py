@@ -14,6 +14,10 @@ from app.core.config import settings
 SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
+PASSWORD_MIN_LENGTH = 8
+PASSWORD_POLICY_MESSAGE = (
+    "Password must be at least 8 characters and include uppercase, lowercase, number, and special character."
+)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/auth/login")
@@ -30,6 +34,20 @@ def hash_password(password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
+
+
+def enforce_password_policy(password: str) -> None:
+    raw_password = str(password or "")
+    if len(raw_password) < PASSWORD_MIN_LENGTH:
+        raise HTTPException(status_code=400, detail=PASSWORD_POLICY_MESSAGE)
+
+    has_upper = any(char.isupper() for char in raw_password)
+    has_lower = any(char.islower() for char in raw_password)
+    has_digit = any(char.isdigit() for char in raw_password)
+    has_special = any(not char.isalnum() for char in raw_password)
+
+    if not (has_upper and has_lower and has_digit and has_special):
+        raise HTTPException(status_code=400, detail=PASSWORD_POLICY_MESSAGE)
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
@@ -78,7 +96,12 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     except jwt.PyJWTError:
         raise credentials_exception
         
-    user = db.query(models.User).filter(models.User.email == email).first()
+    normalized_email = str(email or "").strip().lower()
+    user = (
+        db.query(models.User)
+        .filter(func.lower(func.coalesce(models.User.email, "")) == normalized_email)
+        .first()
+    )
     if user is None:
         raise credentials_exception
     return ensure_user_tenant(db, user)
@@ -133,9 +156,7 @@ def ensure_tenant_admin_exists(db: Session, user: models.User) -> models.User:
 
 def get_current_admin(
     current_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
 ) -> models.User:
-    current_user = ensure_tenant_admin_exists(db, current_user)
     if not is_admin_user(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

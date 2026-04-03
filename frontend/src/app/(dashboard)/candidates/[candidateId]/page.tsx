@@ -75,6 +75,7 @@ export default function CandidateProfilePage() {
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
     const [resumeActionLoading, setResumeActionLoading] = useState(false);
+    const [profileImageFailed, setProfileImageFailed] = useState(false);
     const [deleteConfirm, setDeleteConfirm] = useState(false);
     const [editDialogOpen, setEditDialogOpen] = useState(false);
     const [editForm, setEditForm] = useState({
@@ -146,6 +147,10 @@ export default function CandidateProfilePage() {
         loadCandidate();
     }, [candidateId, router, toast]);
 
+    useEffect(() => {
+        setProfileImageFailed(false);
+    }, [candidate?.profile_photo_url]);
+
     const handleStatusToggle = async () => {
         if (!candidate) return;
         setActionLoading(true);
@@ -200,13 +205,15 @@ export default function CandidateProfilePage() {
         try {
             const response = await regenerateCandidateQR(candidate.id);
             if (response.success) {
-                setCandidate({
-                    ...candidate,
-                    metadata: { ...candidate.metadata, magic_token: response.token }
-                });
+                if (response.token) {
+                    setCandidate({
+                        ...candidate,
+                        metadata: { ...candidate.metadata, magic_token: response.token }
+                    });
+                }
                 toast({
                     title: 'Success',
-                    description: 'Login link and QR code regenerated.',
+                    description: response.message || 'Login link and QR code regenerated.',
                 });
             }
         } catch (error) {
@@ -347,6 +354,28 @@ export default function CandidateProfilePage() {
         : null;
 
     const backendOrigin = getApiBase().replace(/\/api\/?$/, '');
+    const resolveBackendAssetUrl = (value?: string | null) => {
+        const normalized = String(value || '').trim();
+        if (!normalized) return null;
+
+        if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+            try {
+                const parsed = new URL(normalized);
+                const path = parsed.pathname || '';
+                if (path.startsWith('/uploads/')) return `${backendOrigin}/static${path}`;
+                if (path.startsWith('/static/')) return `${backendOrigin}${path}${parsed.search || ''}`;
+                return normalized;
+            } catch {
+                return normalized;
+            }
+        }
+
+        const normalizedPath = normalized.startsWith('/') ? normalized : `/${normalized}`;
+        const finalPath = normalizedPath.startsWith('/uploads/') ? `/static${normalizedPath}` : normalizedPath;
+        return `${backendOrigin}${finalPath}`;
+    };
+
+    const profilePhotoUrl = profileImageFailed ? null : resolveBackendAssetUrl(candidate.profile_photo_url);
     const resumeInfo = candidate.resume || null;
     const resumeUrl = resumeInfo?.url
         ? (String(resumeInfo.url).startsWith('http')
@@ -491,11 +520,12 @@ export default function CandidateProfilePage() {
                             <div className="flex flex-col items-center text-center">
                                 <div className="relative group">
                                     <div className="h-24 w-24 rounded-full bg-primary/10 flex items-center justify-center mb-4 border-2 border-primary/20 overflow-hidden">
-                                        {candidate.profile_photo_url ? (
+                                        {profilePhotoUrl ? (
                                             <img
-                                                src={candidate.profile_photo_url}
+                                                src={profilePhotoUrl}
                                                 alt={`${candidate.first_name} ${candidate.last_name}`}
                                                 className="h-full w-full object-cover"
+                                                onError={() => setProfileImageFailed(true)}
                                             />
                                         ) : (
                                             <User className="h-12 w-12 text-primary" />

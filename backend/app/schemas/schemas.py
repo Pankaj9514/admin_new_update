@@ -64,6 +64,25 @@ class UseCaseUpdate(BaseModel):
     status: Optional[str] = None
 
 
+class UseCaseScenarioGenerateRequest(BaseModel):
+    scenario_title: str
+    industry: str
+    role_practiced: str
+    difficulty: Optional[str] = "Medium"
+    situation_description: str
+    system_prompt_hint: Optional[str] = ""
+    category_name: Optional[str] = ""
+
+
+class UseCaseScenarioGenerateResponse(BaseModel):
+    scenario_title: str
+    situation_description: str
+    system_prompt: str
+    sample_question: str
+    used_ai: bool
+    provider: str
+
+
 class CourseBase(BaseModel):
     title: str
     description: Optional[str] = None

@@ -61,9 +61,22 @@ pytest
 ### Running with Docker
 If you have Docker installed, you can start the entire stack with a single command:
 ```bash
+cp .env.example .env
 docker-compose up --build
 ```
 This will start the Frontend (3000), Backend (8000), and Redis (6379) automatically.
+
+### Production Safety Notes
+Before deploying, ensure these environment values are explicitly set:
+
+1. `DATABASE_URL`
+2. `SECRET_KEY` (minimum 32 chars)
+3. `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
+4. `AUTO_SCHEMA_BOOTSTRAP=false` (migrations only)
+5. `ENABLE_ADMIN_RESET_ENDPOINT=false`
+6. `EXPOSE_MAGIC_LINK_TOKEN=false` (do not expose raw magic token/link in API responses)
+
+The magic-link API intentionally hides raw login tokens in production mode (`ENVIRONMENT=production`).
 
 ## Deployment
 This project is structured for easy deployment to platforms like Vercel (Frontend) and Render/Heroku/Railway (Backend).

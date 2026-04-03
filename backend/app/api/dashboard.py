@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi_cache import FastAPICache
 from sqlalchemy import Date, cast, func
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import get_current_admin
 from app.database import get_db
 from app.models import models
@@ -28,6 +29,9 @@ def reset_database(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_admin),
 ):
+    if not settings.ENABLE_ADMIN_RESET_ENDPOINT:
+        raise HTTPException(status_code=404, detail="Not found")
+
     tenant_id = _tenant_id_from_user(current_user)
 
     db.query(models.MagicToken).filter(models.MagicToken.tenant_id == tenant_id).delete()
@@ -380,6 +384,7 @@ def get_dashboard_stats(
         email: str | None = None,
         gender: str | None = None,
         avatar_seed: str | None = None,
+        profile_photo_url: str | None = None,
     ) -> None:
         if created_at is None:
             return
@@ -399,6 +404,7 @@ def get_dashboard_stats(
                     "activityDetail": detail,
                     "createdAt": created_at.isoformat(),
                     "avatarSeed": resolved_avatar,
+                    "profilePhotoUrl": (profile_photo_url or "").strip() or None,
                 },
             )
         )
@@ -418,6 +424,7 @@ def get_dashboard_stats(
             email=email,
             gender=user.gender,
             avatar_seed=email,
+            profile_photo_url=user.profile_photo_url,
         )
 
     for upload in recent_uploads:
@@ -439,6 +446,7 @@ def get_dashboard_stats(
             email=email,
             gender=matched_user.gender if matched_user else None,
             avatar_seed=email or (upload.candidate_name or ""),
+            profile_photo_url=matched_user.profile_photo_url if matched_user else None,
         )
 
     recent_courses = (
@@ -522,6 +530,7 @@ def get_dashboard_stats(
             email=(changed_by.email if changed_by else (current_user.email or "")).strip(),
             gender=changed_by.gender if changed_by else None,
             avatar_seed=(changed_by.email if changed_by else f"feature-{log.id}") or f"feature-{log.id}",
+            profile_photo_url=changed_by.profile_photo_url if changed_by else None,
         )
 
     domain_requests = (
@@ -548,6 +557,7 @@ def get_dashboard_stats(
             email=(requester.email if requester else (current_user.email or "")).strip(),
             gender=requester.gender if requester else None,
             avatar_seed=(requester.email if requester else f"domain-{request.id}") or f"domain-{request.id}",
+            profile_photo_url=requester.profile_photo_url if requester else None,
         )
 
     university_logs = (
@@ -557,8 +567,55 @@ def get_dashboard_stats(
         .limit(40)
         .all()
     )
+    # Ensure we can resolve actor + subject user photos even if they are not in the
+    # recent user slice loaded above.
+    university_related_user_ids: set[int] = set()
+    for event in university_logs:
+        if event.actor_user_id:
+            try:
+                university_related_user_ids.add(int(event.actor_user_id))
+            except Exception:
+                pass
+        metadata = event.metadata_fields if isinstance(event.metadata_fields, dict) else {}
+        for key in ("student_id", "user_id", "target_user_id", "subject_user_id"):
+            raw_value = metadata.get(key)
+            if raw_value in (None, ""):
+                continue
+            try:
+                university_related_user_ids.add(int(raw_value))
+            except Exception:
+                continue
+
+    if university_related_user_ids:
+        related_users = (
+            db.query(models.User)
+            .filter(
+                models.User.tenant_id == tenant_id,
+                models.User.id.in_(list(university_related_user_ids)),
+            )
+            .all()
+        )
+        for related_user in related_users:
+            users_by_id[int(related_user.id)] = related_user
+
     for event in university_logs:
         actor_user = users_by_id.get(int(event.actor_user_id)) if event.actor_user_id else None
+        metadata = event.metadata_fields if isinstance(event.metadata_fields, dict) else {}
+        subject_user_id = None
+        for key in ("student_id", "user_id", "target_user_id", "subject_user_id"):
+            raw_value = metadata.get(key)
+            if raw_value in (None, ""):
+                continue
+            try:
+                subject_user_id = int(raw_value)
+                break
+            except Exception:
+                continue
+        subject_user = users_by_id.get(subject_user_id) if subject_user_id else None
+        display_photo_url = (
+            (subject_user.profile_photo_url if subject_user and subject_user.profile_photo_url else None)
+            or (actor_user.profile_photo_url if actor_user and actor_user.profile_photo_url else None)
+        )
         title = (event.event_type or "university_event").replace("_", " ").title()
         push_activity(
             created_at=event.created_at,
@@ -575,6 +632,7 @@ def get_dashboard_stats(
             email=(actor_user.email if actor_user else (current_user.email or "")).strip(),
             gender=actor_user.gender if actor_user else None,
             avatar_seed=(actor_user.email if actor_user else f"uni-{event.id}") or f"uni-{event.id}",
+            profile_photo_url=display_photo_url,
         )
 
     recent_activity_entries.sort(key=lambda item: item[0], reverse=True)

@@ -1,13 +1,17 @@
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 import uuid
+import os
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from fastapi_cache import FastAPICache
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_admin, hash_password
+from app.core.config import settings
+from app.core.mail import send_email
+from app.core.security import enforce_password_policy, get_current_admin, hash_password
 from app.database import get_db
 from app.models import models
 from app.schemas.schemas import BatchDeleteSchema, BatchUpdateSchema, UserCreate, UserOut, UserUpdate
@@ -28,6 +32,15 @@ ADMIN_USER_TYPE = "admin"
 STUDENT_USER_TYPE = "student"
 LEGACY_STUDENT_USER_TYPE = "candidate"
 DEFAULT_USER_TYPE = STUDENT_USER_TYPE
+ALLOWED_PROFILE_PHOTO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+MAX_PROFILE_PHOTO_SIZE_BYTES = 5 * 1024 * 1024
+
+
+def _public_metadata(raw_metadata: Any) -> Dict[str, Any]:
+    payload = dict(raw_metadata or {})
+    if not settings.EXPOSE_MAGIC_LINK_TOKEN:
+        payload.pop("magic_token", None)
+    return payload
 
 
 def _normalize_user_type(raw_value: Any) -> str:
@@ -236,7 +249,7 @@ def list_users(
         user_dict["user_type"] = _public_user_type(user.user_type)
         user_dict["role"] = _public_user_type(user.user_type)
         user_dict["username"] = user.email.split("@")[0] if user.email else "user"
-        user_dict["metadata"] = user.metadata_fields or {}
+        user_dict["metadata"] = _public_metadata(user.metadata_fields)
         user_dict["status"] = normalized_user_status
         mapped_users.append(user_dict)
 
@@ -287,7 +300,7 @@ def get_user(
     user_dict["user_type"] = _public_user_type(user.user_type)
     user_dict["role"] = _public_user_type(user.user_type)
     user_dict["username"] = user.email.split("@")[0] if user.email else "user"
-    user_dict["metadata"] = user.metadata_fields or {}
+    user_dict["metadata"] = _public_metadata(user.metadata_fields)
     user_dict["status"] = normalized_user_status
     return user_dict
 
@@ -303,6 +316,7 @@ def create_user(
 
     password = user_data.pop("password", None)
     if password:
+        enforce_password_policy(str(password))
         user_data["password_hash"] = hash_password(password)
 
     target_user_type = _normalize_user_type(user_data.get("user_type"))
@@ -315,7 +329,16 @@ def create_user(
         canonical_status = _canonical_candidate_status(user_data.get("status"))
         user_data["status"] = canonical_status or "invited"
 
-    existing = db.query(models.User).filter(models.User.email == user_data["email"]).first()
+    normalized_email = str(user_data.get("email") or "").strip().lower()
+    if not normalized_email:
+        raise HTTPException(status_code=400, detail="Email is required")
+    user_data["email"] = normalized_email
+
+    existing = (
+        db.query(models.User)
+        .filter(func.lower(func.coalesce(models.User.email, "")) == normalized_email)
+        .first()
+    )
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
 
@@ -361,7 +384,7 @@ def update_user(
         existing = (
             db.query(models.User)
             .filter(
-                models.User.email == normalized_email,
+                func.lower(func.coalesce(models.User.email, "")) == normalized_email,
                 models.User.id != db_user.id,
             )
             .first()
@@ -372,6 +395,7 @@ def update_user(
     if "password" in update_data:
         password = update_data.pop("password")
         if password:
+            enforce_password_policy(str(password))
             update_data["password_hash"] = hash_password(password)
 
     target_user_type = _normalize_user_type(update_data.get("user_type") or db_user.user_type)
@@ -438,11 +462,41 @@ async def upload_user_photo(
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    file_path = f"/uploads/user_{user_id}_{file.filename}"
-    db_user.profile_photo_url = file_path
-    db.commit()
+    extension = Path(file.filename or "").suffix.strip().lower()
+    if extension not in ALLOWED_PROFILE_PHOTO_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Only PNG, JPG, JPEG, WEBP, and GIF images are supported.")
 
-    return {"success": True, "url": file_path}
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Profile photo file is empty.")
+    if len(content) > MAX_PROFILE_PHOTO_SIZE_BYTES:
+        raise HTTPException(status_code=400, detail="Profile photo must be 5MB or smaller.")
+
+    static_root = Path(__file__).resolve().parents[2] / "static"
+    profile_dir = static_root / "uploads" / "profiles"
+    profile_dir.mkdir(parents=True, exist_ok=True)
+
+    next_file_name = f"user_{user_id}_{uuid.uuid4().hex}{extension}"
+    next_file_path = profile_dir / next_file_name
+    next_file_path.write_bytes(content)
+
+    previous_photo_url = str(db_user.profile_photo_url or "").strip()
+    if "/uploads/profiles/" in previous_photo_url:
+        previous_name = previous_photo_url.split("/uploads/profiles/", 1)[1].split("?", 1)[0]
+        previous_file_path = profile_dir / os.path.basename(previous_name)
+        if previous_file_path.exists():
+            try:
+                previous_file_path.unlink()
+            except Exception:
+                pass
+
+    # Persist a backend-static relative path so frontend can resolve it reliably.
+    photo_url = f"/static/uploads/profiles/{next_file_name}"
+    db_user.profile_photo_url = photo_url
+    db.commit()
+    FastAPICache.clear(namespace="fastapi-cache")
+
+    return {"success": True, "url": photo_url}
 
 
 @router.get("/candidates/{candidate_id}")
@@ -479,7 +533,7 @@ def get_candidate(
     user_dict["user_type"] = _public_user_type(user.user_type)
     user_dict["role"] = _public_user_type(user.user_type)
     user_dict["username"] = user.email.split("@")[0] if user.email else "user"
-    user_dict["metadata"] = user.metadata_fields or {}
+    user_dict["metadata"] = _public_metadata(user.metadata_fields)
     user_dict["status"] = normalized_user_status
 
     resume_payload = dict(user.resume or {}) if isinstance(user.resume, dict) else {}
@@ -683,6 +737,7 @@ def get_candidate(
 @router.post("/candidates/{candidate_id}/regenerate-qr")
 def regenerate_candidate_qr(
     candidate_id: int,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_admin),
 ):
@@ -717,7 +772,19 @@ def regenerate_candidate_qr(
     user.metadata_fields = metadata
     user.status = "invited"
     db.commit()
-    return {"success": True, "token": token}
+    login_url = f"{settings.FRONTEND_URL}/magic-login?token={token}"
+    display_name = (user.first_name or user.email.split("@")[0] if user.email else "User").strip()
+    subject = "Your Magic Login Link"
+    body = (
+        f"Hello {display_name},\n\nUse the link below to log in to your dashboard:\n\n{login_url}\n\n"
+        "This link expires in 7 days."
+    )
+    background_tasks.add_task(send_email, user.email, subject, body, display_name, login_url, "Access Dashboard")
+
+    response: Dict[str, Any] = {"success": True, "message": "Login link regenerated."}
+    if settings.EXPOSE_MAGIC_LINK_TOKEN:
+        response["token"] = token
+    return response
 
 
 @router.post("/candidates/{candidate_id}/reset-login")

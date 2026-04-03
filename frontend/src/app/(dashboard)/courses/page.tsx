@@ -22,6 +22,8 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  UserRound,
+  Volume2,
   Workflow,
   X,
   XCircle,
@@ -43,6 +45,18 @@ import {
   type LearningPathWizardStep,
   mapCourseRecord,
 } from "./catalog";
+
+const buildNarrationSnippet = (script?: string): string => {
+  const raw = String(script || "").trim();
+  if (!raw) return "";
+  const withoutRepeatedIntro = raw.replace(
+    /^Hello,\s*I am[^.]*\.\s*Welcome to[^.]*\.\s*In this lesson,\s*we cover[^.]*\.\s*/i,
+    "",
+  );
+  const cleaned = (withoutRepeatedIntro || raw).trim();
+  if (cleaned.length <= 220) return cleaned;
+  return `${cleaned.slice(0, 217).trim()}...`;
+};
 
 function CreateContentBuilder({
   selectedType,
@@ -1052,6 +1066,10 @@ type MicroLesson = {
   title: string;
   description: string;
   durationMinutes: number;
+  script?: string;
+  audioUrl?: string;
+  presenterName?: string;
+  presenterAvatarUrl?: string;
 };
 
 type AssessmentQuestion = {
@@ -1139,6 +1157,12 @@ function BrdCourseBuilder({
   const [assessmentCompletionRate] = useState(33);
   const [assessmentAverageScore] = useState(76);
   const [duplicateEntries, setDuplicateEntries] = useState<ContentLibraryEntry[]>([]);
+  const [generatePresenterAssets, setGeneratePresenterAssets] = useState(true);
+  const [presenterName, setPresenterName] = useState("AI Instructor");
+  const [presenterVoice, setPresenterVoice] = useState("alloy");
+  const [presenterAvatarUrl, setPresenterAvatarUrl] = useState("");
+  const [audioLessonsCount, setAudioLessonsCount] = useState(0);
+  const [voiceGenerationNote, setVoiceGenerationNote] = useState("");
 
   const selectedOption = contentOptions.find((opt) => opt.id === selectedType);
   const heading = selectedOption?.title === "Learning path" ? "Course Studio" : `${selectedOption?.title ?? "Course"} Studio`;
@@ -1207,6 +1231,15 @@ function BrdCourseBuilder({
       : videoInputMode === "file"
         ? `Size: ${videoFileSizeMb} MB`
         : "Source: URL";
+
+  const resolveBackendAssetUrl = (value?: string) => {
+    const normalized = String(value || "").trim();
+    if (!normalized) return "";
+    if (normalized.startsWith("http://") || normalized.startsWith("https://")) return normalized;
+    const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api").replace(/\/api\/?$/, "");
+    const normalizedPath = normalized.startsWith("/") ? normalized : `/${normalized}`;
+    return `${base}${normalizedPath}`;
+  };
 
   const handlePdfUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -1286,6 +1319,9 @@ function BrdCourseBuilder({
     try {
       setWorkflowError("");
       setGeneratingDraft(true);
+      setAudioLessonsCount(0);
+      setVoiceGenerationNote("");
+      setPresenterAvatarUrl("");
 
       if (sourceType === "pdf") {
         if (!pdfFile) {
@@ -1311,21 +1347,64 @@ function BrdCourseBuilder({
 
       const payload =
         sourceType === "pdf"
-          ? { source_type: "pdf" as const, file: pdfFile ?? undefined, question_count: 5 }
+          ? {
+              source_type: "pdf" as const,
+              file: pdfFile ?? undefined,
+              question_count: 5,
+              generate_presenter: generatePresenterAssets,
+              presenter_name: presenterName.trim(),
+              presenter_voice: presenterVoice,
+            }
           : videoInputMode === "file"
-            ? { source_type: "video" as const, file: videoFile ?? undefined, question_count: 5 }
+            ? {
+                source_type: "video" as const,
+                file: videoFile ?? undefined,
+                question_count: 5,
+                generate_presenter: generatePresenterAssets,
+                presenter_name: presenterName.trim(),
+                presenter_voice: presenterVoice,
+              }
             : {
                 source_type: "video_url" as const,
                 source_url: videoSourceUrl.trim(),
                 question_count: 5,
+                generate_presenter: generatePresenterAssets,
+                presenter_name: presenterName.trim(),
+                presenter_voice: presenterVoice,
               };
 
       const draft = await generateCourseDraft(payload);
+      const narratedLessonsByIndex = new Map<number, {
+        script: string;
+        audio_url?: string | null;
+        presenter_name?: string;
+        presenter_avatar_url?: string;
+      }>();
+      for (const item of draft.narrated_lessons || []) {
+        const idx = Number(item.lesson_index || 0);
+        if (!idx || narratedLessonsByIndex.has(idx)) continue;
+        narratedLessonsByIndex.set(idx, {
+          script: String(item.script || ""),
+          audio_url: item.audio_url || "",
+          presenter_name: item.presenter_name || "",
+          presenter_avatar_url: item.presenter_avatar_url || "",
+        });
+      }
       const generatedLessons: MicroLesson[] = (draft.micro_lessons || []).map((lesson, index) => ({
         id: index + 1,
         title: String(lesson.title || `Micro-Lesson ${index + 1}`),
         description: String(lesson.description || ""),
         durationMinutes: Math.max(3, Math.min(7, Number(lesson.duration_minutes || 5))),
+        script: String(narratedLessonsByIndex.get(index + 1)?.script || ""),
+        audioUrl: resolveBackendAssetUrl(String(narratedLessonsByIndex.get(index + 1)?.audio_url || "")),
+        presenterName: String(
+          narratedLessonsByIndex.get(index + 1)?.presenter_name ||
+            draft.presenter?.name ||
+            presenterName,
+        ),
+        presenterAvatarUrl: resolveBackendAssetUrl(
+          String(narratedLessonsByIndex.get(index + 1)?.presenter_avatar_url || draft.presenter?.avatar_url || ""),
+        ),
       }));
 
       const generatedQuestions: AssessmentQuestion[] = (draft.assessment_questions || []).map((question, index) => {
@@ -1350,6 +1429,19 @@ function BrdCourseBuilder({
       setTopicTag(draft.topic_tag || "General");
       setRoleTag(draft.role_tag || "Foundation Track");
       setAssessmentTitle(draft.assessment_title || "Generated Assessment");
+      setPresenterAvatarUrl(resolveBackendAssetUrl(String(draft.presenter?.avatar_url || "")));
+      setPresenterName(String(draft.presenter?.name || presenterName));
+      setPresenterVoice(String(draft.presenter?.voice || presenterVoice));
+      const generatedAudioLessons = Number(draft.presenter?.audio_generated_lessons || 0);
+      const totalLessons = Number(draft.presenter?.total_lessons || generatedLessons.length || 0);
+      setAudioLessonsCount(generatedAudioLessons);
+      setVoiceGenerationNote(
+        generatePresenterAssets
+          ? generatedAudioLessons > 0
+            ? `Voice generated for ${generatedAudioLessons}/${totalLessons} lessons`
+            : `Presenter ready, but voice generation unavailable (check OpenAI TTS access).`
+          : "Presenter generation disabled.",
+      );
       setDraftGenerated(true);
       setCourseDirty(true);
       setAssessmentDirty(true);
@@ -1550,6 +1642,14 @@ function BrdCourseBuilder({
             topic_tag: topicTag,
             role_tag: roleTag,
             micro_lessons: microLessons,
+            presenter: {
+              enabled: generatePresenterAssets,
+              name: presenterName,
+              voice: presenterVoice,
+              avatar_url: presenterAvatarUrl,
+              audio_generated_lessons: audioLessonsCount,
+            },
+            voice_generation_note: voiceGenerationNote,
           },
         },
         assessment: {
@@ -1759,6 +1859,50 @@ function BrdCourseBuilder({
                   </div>
                 )}
 
+                <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="text-sm font-semibold text-slate-800">AI Presenter + Voice</p>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={generatePresenterAssets}
+                        onChange={(event) => setGeneratePresenterAssets(event.target.checked)}
+                        className="accent-[#ea580b]"
+                      />
+                      Enable
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      value={presenterName}
+                      onChange={(event) => setPresenterName(event.target.value)}
+                      placeholder="Presenter name"
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                      disabled={!generatePresenterAssets}
+                    />
+                    <select
+                      value={presenterVoice}
+                      onChange={(event) => setPresenterVoice(event.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
+                      disabled={!generatePresenterAssets}
+                    >
+                      <option value="alloy">Alloy</option>
+                      <option value="ash">Ash</option>
+                      <option value="ballad">Ballad</option>
+                      <option value="coral">Coral</option>
+                      <option value="echo">Echo</option>
+                      <option value="fable">Fable</option>
+                      <option value="nova">Nova</option>
+                      <option value="onyx">Onyx</option>
+                      <option value="sage">Sage</option>
+                      <option value="shimmer">Shimmer</option>
+                    </select>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">
+                    PDF/Video source can generate narrator scripts + real voice audio per lesson.
+                  </p>
+                </div>
+
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
@@ -1798,8 +1942,19 @@ function BrdCourseBuilder({
                     )}
                     Assessment draft generated
                   </p>
+                  <p className="flex items-center gap-2">
+                    {draftGenerated && audioLessonsCount > 0 ? (
+                      <CheckCircle2 className="h-4 w-4 text-[#ea580b]" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-slate-400" />
+                    )}
+                    Voice lessons generated
+                  </p>
                   <p>Micro-lessons: <span className="font-semibold text-slate-800">{microLessons.length}</span></p>
                   <p>Questions: <span className="font-semibold text-slate-800">{assessmentQuestions.length}</span></p>
+                  {voiceGenerationNote ? (
+                    <p className="text-xs text-slate-500">{voiceGenerationNote}</p>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -1920,6 +2075,39 @@ function BrdCourseBuilder({
                         onChange={(e) => updateLesson(lesson.id, "description", e.target.value)}
                         className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none ring-[#ea580b] focus:ring-2"
                       />
+                      {(lesson.presenterName || lesson.audioUrl || lesson.script) && (
+                        <div className="mt-2 rounded-lg border border-slate-200 bg-white p-2">
+                          <div className="mb-2 flex items-center gap-2 text-xs text-slate-600">
+                            {lesson.presenterAvatarUrl ? (
+                              <img
+                                src={lesson.presenterAvatarUrl}
+                                alt={lesson.presenterName || "Presenter"}
+                                className="h-7 w-7 rounded-full border border-slate-200 object-cover"
+                              />
+                            ) : (
+                              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-slate-100">
+                                <UserRound className="h-4 w-4 text-slate-500" />
+                              </span>
+                            )}
+                            <span className="font-semibold">{lesson.presenterName || presenterName}</span>
+                            <span className="rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-[#ea580b]">
+                              {presenterVoice}
+                            </span>
+                          </div>
+                          {lesson.script ? (
+                            <p className="text-xs text-slate-600 line-clamp-3">{buildNarrationSnippet(lesson.script)}</p>
+                          ) : null}
+                          {lesson.audioUrl ? (
+                            <div className="mt-2">
+                              <p className="mb-1 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                                <Volume2 className="h-3.5 w-3.5" />
+                                Narration Preview
+                              </p>
+                              <audio controls preload="none" src={lesson.audioUrl} className="w-full" />
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -2201,15 +2389,31 @@ function CourseContentModal({
   assessments,
   loading,
   error,
+  autoPlayToken,
   onClose,
 }: {
   course: Course;
   assessments: AssessmentContent[];
   loading: boolean;
   error: string;
+  autoPlayToken: number;
   onClose: () => void;
 }) {
   const statusLabel = (course.status || "draft").replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const playableLessons = useMemo(
+    () =>
+      course.microLessons
+        .map((lesson, lessonIndex) => ({ ...lesson, lessonIndex }))
+        .filter((lesson) => Boolean(lesson.audioUrl || lesson.script || lesson.presenterName)),
+    [course.microLessons],
+  );
+  const [activePreviewLesson, setActivePreviewLesson] = useState(0);
+
+  useEffect(() => {
+    setActivePreviewLesson(0);
+  }, [course.id]);
+
+  const activeLesson = playableLessons[activePreviewLesson] || null;
 
   return (
     <div
@@ -2252,6 +2456,51 @@ function CourseContentModal({
           </p>
         </div>
 
+        {activeLesson && (
+          <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50/50 p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-slate-900">Course Player</h3>
+              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#ea580b]">
+                Lesson {activeLesson.lessonIndex + 1}
+              </span>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-white p-3">
+              <div className="mb-2 flex items-center gap-2 text-xs text-slate-600">
+                {activeLesson.presenterAvatarUrl ? (
+                  <img
+                    src={activeLesson.presenterAvatarUrl}
+                    alt={activeLesson.presenterName || "Presenter"}
+                    className="h-7 w-7 rounded-full border border-slate-200 object-cover"
+                  />
+                ) : (
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-slate-100">
+                    <UserRound className="h-4 w-4 text-slate-500" />
+                  </span>
+                )}
+                <span className="font-semibold">{activeLesson.presenterName || "AI Instructor"}</span>
+              </div>
+              <p className="text-sm font-semibold text-slate-800">{activeLesson.title}</p>
+              {activeLesson.script ? (
+                <p className="mt-1 text-xs text-slate-600">{buildNarrationSnippet(activeLesson.script)}</p>
+              ) : null}
+              {activeLesson.audioUrl ? (
+                <div className="mt-2">
+                  <audio
+                    key={`${course.id}-${activeLesson.lessonIndex}-${autoPlayToken}`}
+                    controls
+                    autoPlay={Boolean(autoPlayToken)}
+                    preload="none"
+                    src={activeLesson.audioUrl}
+                    className="w-full"
+                  />
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500">No narration audio available for this lesson.</p>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
           <h3 className="text-base font-semibold text-slate-900">Micro-Lessons</h3>
           {course.microLessons.length === 0 ? (
@@ -2265,6 +2514,40 @@ function CourseContentModal({
                   </p>
                   <p className="mt-1 text-xs text-slate-500">{lesson.durationMinutes} min</p>
                   <p className="mt-2 text-sm text-slate-600">{lesson.description}</p>
+                  {(lesson.presenterName || lesson.audioUrl || lesson.script) && (
+                    <div className="mt-2 rounded-md border border-slate-200 bg-white p-2">
+                      <div className="mb-2 flex items-center gap-2 text-xs text-slate-600">
+                        {lesson.presenterAvatarUrl ? (
+                          <img
+                            src={lesson.presenterAvatarUrl}
+                            alt={lesson.presenterName || "Presenter"}
+                            className="h-6 w-6 rounded-full border border-slate-200 object-cover"
+                          />
+                        ) : (
+                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-slate-100">
+                            <UserRound className="h-3.5 w-3.5 text-slate-500" />
+                          </span>
+                        )}
+                        <span className="font-semibold">{lesson.presenterName || "AI Instructor"}</span>
+                      </div>
+                      {lesson.script ? <p className="text-xs text-slate-600">{buildNarrationSnippet(lesson.script)}</p> : null}
+                      {lesson.audioUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const indexToPlay = playableLessons.findIndex(
+                              (playable) => playable.lessonIndex === index,
+                            );
+                            if (indexToPlay >= 0) setActivePreviewLesson(indexToPlay);
+                          }}
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-700 transition hover:bg-orange-100"
+                        >
+                          <PlayCircle className="h-3.5 w-3.5" />
+                          Play Lesson
+                        </button>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -2334,6 +2617,7 @@ export default function CoursesPage() {
   const [linkedAssessments, setLinkedAssessments] = useState<AssessmentContent[]>([]);
   const [loadingLinkedAssessments, setLoadingLinkedAssessments] = useState(false);
   const [linkedAssessmentsError, setLinkedAssessmentsError] = useState("");
+  const [coursePreviewAutoplayToken, setCoursePreviewAutoplayToken] = useState(0);
 
   const loadCourses = async () => {
     setLoadingCourses(true);
@@ -2353,8 +2637,9 @@ export default function CoursesPage() {
     loadCourses();
   }, []);
 
-  const openCourseContent = async (course: Course) => {
+  const openCourseContent = async (course: Course, options?: { autoplay?: boolean }) => {
     setSelectedCourse(course);
+    setCoursePreviewAutoplayToken(options?.autoplay ? Date.now() : 0);
     setLoadingLinkedAssessments(true);
     setLinkedAssessmentsError("");
     try {
@@ -2367,6 +2652,10 @@ export default function CoursesPage() {
     } finally {
       setLoadingLinkedAssessments(false);
     }
+  };
+
+  const openCoursePlayback = async (course: Course) => {
+    await openCourseContent(course, { autoplay: true });
   };
 
   const sorted = useMemo(() => {
@@ -2465,7 +2754,12 @@ export default function CoursesPage() {
             </div>
           )}
           {!loadingCourses && sorted.map((course) => (
-            <CourseCard key={course.id} course={course} onOpen={openCourseContent} />
+            <CourseCard
+              key={course.id}
+              course={course}
+              onOpen={(item) => openCourseContent(item)}
+              onPlay={openCoursePlayback}
+            />
           ))}
           {!loadingCourses && sorted.length === 0 && (
             <div className="col-span-full py-16 text-center text-sm text-slate-400">
@@ -2489,10 +2783,12 @@ export default function CoursesPage() {
           assessments={linkedAssessments}
           loading={loadingLinkedAssessments}
           error={linkedAssessmentsError}
+          autoPlayToken={coursePreviewAutoplayToken}
           onClose={() => {
             setSelectedCourse(null);
             setLinkedAssessments([]);
             setLinkedAssessmentsError("");
+            setCoursePreviewAutoplayToken(0);
           }}
         />
       )}

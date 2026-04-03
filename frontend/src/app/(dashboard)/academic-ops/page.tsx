@@ -73,6 +73,12 @@ type ActivityDraft = {
   progressPercent: number;
 };
 
+const BULK_ENROLL_CSV_TEMPLATE = [
+  "email,first_name,last_name,phone",
+  "student1.cse.s6a@testuniversity.edu,Aarav,Sharma,+919000000001",
+  "student2.cse.s6a@testuniversity.edu,Diya,Verma,+919000000002",
+].join("\n");
+
 const fullName = (user: { first_name?: string | null; last_name?: string | null; email?: string }) => {
   const combined = `${user.first_name || ""} ${user.last_name || ""}`.trim();
   return combined || user.email || "Unknown User";
@@ -165,6 +171,35 @@ export default function AcademicOpsPage() {
       }),
     [users],
   );
+
+  const handleDownloadBulkTemplate = () => {
+    const blob = new Blob([BULK_ENROLL_CSV_TEMPLATE], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.setAttribute("download", "student_bulk_enrollment_template.csv");
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+  };
+
+  const parseBulkEnrollError = (error: unknown): string => {
+    const fallback = "Could not process CSV enrollment file.";
+    if (!(error instanceof Error)) return fallback;
+
+    const raw = String(error.message || "").trim();
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw) as { detail?: string };
+      if (parsed && typeof parsed.detail === "string" && parsed.detail.trim()) {
+        return parsed.detail.trim();
+      }
+    } catch {
+      // Response might already be plain text.
+    }
+    return raw;
+  };
 
   const studentUsers = useMemo(
     () =>
@@ -491,7 +526,7 @@ export default function AcademicOpsPage() {
     } catch (error) {
       toast({
         title: "Bulk enrollment failed",
-        description: error instanceof Error ? error.message : "Could not process CSV enrollment file.",
+        description: parseBulkEnrollError(error),
         variant: "destructive",
       });
     } finally {
@@ -901,6 +936,9 @@ export default function AcademicOpsPage() {
                   <p className="text-[11px] text-muted-foreground">
                     Required column: <span className="font-medium">email</span> (or use <span className="font-medium">user_id</span>).
                   </p>
+                  <Button type="button" variant="outline" className="w-full" onClick={handleDownloadBulkTemplate}>
+                    Download CSV Template
+                  </Button>
                   <Input
                     key={bulkEnrollInputKey}
                     type="file"
@@ -931,10 +969,13 @@ export default function AcademicOpsPage() {
                         <p className="text-xs text-muted-foreground p-3">No rows were processed.</p>
                       ) : (
                         bulkEnrollResult.results.slice(0, 50).map((row) => (
-                          <div key={`${row.row}-${row.email || row.user_id || "unknown"}`} className="px-3 py-2 border-b border-border last:border-b-0 text-xs flex items-center justify-between gap-2">
-                            <span className="truncate">
-                              Row {row.row}: {row.email || `user_id ${row.user_id || "-"}`}
-                            </span>
+                          <div key={`${row.row}-${row.email || row.user_id || "unknown"}`} className="px-3 py-2 border-b border-border last:border-b-0 text-xs flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate">
+                                Row {row.row}: {row.email || `user_id ${row.user_id || "-"}`}
+                              </p>
+                              <p className="text-[11px] text-muted-foreground truncate">{row.message}</p>
+                            </div>
                             <Badge
                               variant="outline"
                               className={

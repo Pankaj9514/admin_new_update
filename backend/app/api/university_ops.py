@@ -1,4 +1,5 @@
 import csv
+import re
 from io import StringIO
 from typing import Optional
 
@@ -39,6 +40,8 @@ router = APIRouter(
     tags=["university"],
     dependencies=[Depends(get_current_staff)],
 )
+
+EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 @router.get("/cohorts")
@@ -337,11 +340,20 @@ async def bulk_enroll_students_to_cohort(
     if not reader.fieldnames:
         raise HTTPException(status_code=400, detail="CSV header row is missing")
 
-    normalized_headers = {str(header or "").strip().lower() for header in reader.fieldnames}
-    if "email" not in normalized_headers and "user_id" not in normalized_headers:
+    def _normalize_csv_key(value: str | None) -> str:
+        return re.sub(r"[^a-z0-9]+", "", str(value or "").strip().lower())
+
+    normalized_headers = {_normalize_csv_key(header) for header in reader.fieldnames}
+    has_email_column = "email" in normalized_headers or "studentemail" in normalized_headers
+    has_user_id_column = "userid" in normalized_headers
+    if not has_email_column and not has_user_id_column:
+        provided = ", ".join([str(header).strip() for header in reader.fieldnames if str(header or "").strip()]) or "(none)"
         raise HTTPException(
             status_code=400,
-            detail="CSV must include at least one of these columns: email, user_id",
+            detail=(
+                "CSV must include at least one of these columns: email (or student_email) or user_id. "
+                f"Provided columns: {provided}"
+            ),
         )
 
     results = []
@@ -352,24 +364,33 @@ async def bulk_enroll_students_to_cohort(
     total_assessment_activities_created = 0
 
     for row_index, row in enumerate(reader, start=2):
-        raw_email = (
-            row.get("email")
-            or row.get("Email")
-            or row.get("EMAIL")
-            or ""
-        )
-        email = str(raw_email).strip().lower()
+        normalized_row = {
+            _normalize_csv_key(column): str(value or "").strip()
+            for column, value in row.items()
+            if column is not None
+        }
+        if not any(value for value in normalized_row.values()):
+            # Skip completely blank rows in CSV.
+            continue
 
-        raw_user_id = (
-            row.get("user_id")
-            or row.get("User ID")
-            or row.get("userId")
-            or ""
-        )
+        email = str(normalized_row.get("email") or normalized_row.get("studentemail") or "").strip().lower()
+        raw_user_id = str(normalized_row.get("userid") or "").strip()
+        first_name = str(normalized_row.get("firstname") or normalized_row.get("givenname") or "").strip()
+        last_name = str(normalized_row.get("lastname") or normalized_row.get("surname") or "").strip()
+        full_name = str(normalized_row.get("name") or normalized_row.get("fullname") or "").strip()
+        phone = str(normalized_row.get("phone") or normalized_row.get("phonenumber") or "").strip()
+
+        if full_name and not first_name:
+            name_parts = [part for part in re.split(r"\s+", full_name) if part]
+            if name_parts:
+                first_name = name_parts[0]
+                if len(name_parts) > 1 and not last_name:
+                    last_name = " ".join(name_parts[1:])
+
         user_id = None
-        if str(raw_user_id).strip():
+        if raw_user_id:
             try:
-                user_id = int(str(raw_user_id).strip())
+                user_id = int(raw_user_id)
             except ValueError:
                 failed_count += 1
                 results.append(
@@ -383,12 +404,13 @@ async def bulk_enroll_students_to_cohort(
                 )
                 continue
 
-        user_query = db.query(models.User).filter(models.User.tenant_id == tenant_id)
-        if user_id is not None:
-            user_query = user_query.filter(models.User.id == user_id)
-        elif email:
-            user_query = user_query.filter(func.lower(func.coalesce(models.User.email, "")) == email)
-        else:
+        if user_id is None and not email:
+            if has_email_column and has_user_id_column:
+                message = "Missing value: provide either email or user_id"
+            elif has_email_column:
+                message = "Missing required value in email column"
+            else:
+                message = "Missing required value in user_id column"
             failed_count += 1
             results.append(
                 {
@@ -396,24 +418,84 @@ async def bulk_enroll_students_to_cohort(
                     "email": None,
                     "user_id": None,
                     "status": "failed",
-                    "message": "Either email or user_id is required",
+                    "message": message,
                 }
             )
             continue
 
-        user = user_query.first()
-        if not user:
+        if email and not EMAIL_PATTERN.match(email):
             failed_count += 1
             results.append(
                 {
                     "row": row_index,
-                    "email": email or None,
+                    "email": email,
                     "user_id": user_id,
                     "status": "failed",
-                    "message": "User not found in this tenant",
+                    "message": "Invalid email format",
                 }
             )
             continue
+
+        user_query = db.query(models.User).filter(models.User.tenant_id == tenant_id)
+        if user_id is not None:
+            user_query = user_query.filter(models.User.id == user_id)
+        else:
+            user_query = user_query.filter(func.lower(func.coalesce(models.User.email, "")) == email)
+
+        user = user_query.first()
+        created_new_user = False
+        if not user:
+            if user_id is not None:
+                failed_count += 1
+                results.append(
+                    {
+                        "row": row_index,
+                        "email": email or None,
+                        "user_id": user_id,
+                        "status": "failed",
+                        "message": "User not found in this tenant",
+                    }
+                )
+                continue
+
+            existing_any_tenant = (
+                db.query(models.User)
+                .filter(func.lower(func.coalesce(models.User.email, "")) == email)
+                .first()
+            )
+            if existing_any_tenant and int(existing_any_tenant.tenant_id or 0) != tenant_id:
+                failed_count += 1
+                results.append(
+                    {
+                        "row": row_index,
+                        "email": email,
+                        "user_id": None,
+                        "status": "failed",
+                        "message": "Email already exists in another tenant",
+                    }
+                )
+                continue
+
+            fallback_local = re.sub(r"[._-]+", " ", email.split("@")[0]).strip()
+            fallback_first_name = (fallback_local.split(" ")[0] if fallback_local else "Student").strip().title()
+            fallback_last_name = " ".join(fallback_local.split(" ")[1:]).strip().title() if fallback_local else ""
+
+            user = models.User(
+                tenant_id=tenant_id,
+                first_name=(first_name or fallback_first_name or "Student"),
+                last_name=(last_name or fallback_last_name or None),
+                email=email,
+                phone=(phone or None),
+                user_type="student",
+                status="invited",
+                metadata_fields={
+                    "source": "university_bulk_enrollment_csv",
+                    "cohort_id": cohort_id,
+                },
+            )
+            db.add(user)
+            db.flush()
+            created_new_user = True
 
         if not _is_student_user(user):
             failed_count += 1
@@ -487,7 +569,11 @@ async def bulk_enroll_students_to_cohort(
                 "user_id": user.id,
                 "status": "created",
                 "membership_id": membership.id,
-                "message": "Student enrolled successfully",
+                "message": (
+                    "Student account created and enrolled successfully"
+                    if created_new_user
+                    else "Student enrolled successfully"
+                ),
                 **provision_summary,
             }
         )

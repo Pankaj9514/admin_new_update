@@ -180,6 +180,32 @@ export interface GeneratedCourseDraft {
         options: string[];
         correct_option_index: number;
     }>;
+    presenter?: {
+        name?: string;
+        voice?: string;
+        avatar_url?: string;
+        audio_generated_lessons?: number;
+        total_lessons?: number;
+    };
+    narrated_lessons?: Array<{
+        lesson_index: number;
+        title: string;
+        script: string;
+        voice: string;
+        duration_estimate_seconds: number;
+        audio_url?: string | null;
+        presenter_name?: string;
+        presenter_avatar_url?: string;
+    }>;
+    used_ai: boolean;
+    provider: string;
+}
+
+export interface GeneratedUseCaseScenario {
+    scenario_title: string;
+    situation_description: string;
+    system_prompt: string;
+    sample_question: string;
     used_ai: boolean;
     provider: string;
 }
@@ -493,6 +519,7 @@ export interface DashboardStats {
         activityDetail?: string;
         createdAt?: string;
         avatarSeed?: string;
+        profilePhotoUrl?: string | null;
     }>;
 }
 

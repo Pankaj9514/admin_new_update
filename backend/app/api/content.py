@@ -90,6 +90,9 @@ async def generate_course_draft(
     source_type: str = Form(...),
     source_url: Optional[str] = Form(None),
     question_count: int = Form(5),
+    generate_presenter: bool = Form(True),
+    presenter_name: Optional[str] = Form(None),
+    presenter_voice: Optional[str] = Form("alloy"),
     file: UploadFile | None = File(None),
     current_user: models.User = Depends(get_current_admin),
 ):
@@ -158,6 +161,22 @@ async def generate_course_draft(
             tenant_id=tenant_id,
         )
     )
+
+    raw_lessons = draft.get("micro_lessons")
+    lesson_items = raw_lessons if isinstance(raw_lessons, list) else []
+    if generate_presenter and lesson_items:
+        from app.core.course_presenter_generator import generate_presenter_bundle
+
+        presenter_bundle = generate_presenter_bundle(
+            tenant_id=tenant_id,
+            course_title=str(draft.get("course_title") or "Generated Course"),
+            micro_lessons=[lesson for lesson in lesson_items if isinstance(lesson, dict)],
+            presenter_name=presenter_name,
+            presenter_voice=presenter_voice,
+        )
+        draft["presenter"] = presenter_bundle.get("presenter") or {}
+        draft["narrated_lessons"] = presenter_bundle.get("narrated_lessons") or []
+
     return draft
 
 

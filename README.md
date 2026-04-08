@@ -58,6 +58,19 @@ source venv/bin/activate
 pytest
 ```
 
+### One-Command Tester Admin Seed (Localhost)
+Use this to give all local testers the same admin-level view and access:
+
+```bash
+cd backend
+export DATABASE_URL='postgresql://postgres:postgres@localhost:5432/postgrace'
+./scripts/seed_test_admin.sh
+```
+
+Default tester login after seed:
+- Email: `madhavkumar691996@gmail.com`
+- Password: `Admin@12345`
+
 ### Running with Docker
 If you have Docker installed, you can start the entire stack with a single command:
 ```bash

@@ -35,6 +35,7 @@ import {
   fetchCourseRecords,
   generateCourseDraft,
 } from "@/lib/database";
+import { getApiBase } from "@/lib/api";
 import type { AssessmentContent } from "@/lib/types";
 import {
   contentOptions,
@@ -1236,7 +1237,7 @@ function BrdCourseBuilder({
     const normalized = String(value || "").trim();
     if (!normalized) return "";
     if (normalized.startsWith("http://") || normalized.startsWith("https://")) return normalized;
-    const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api").replace(/\/api\/?$/, "");
+    const base = getApiBase().replace(/\/api\/?$/, "");
     const normalizedPath = normalized.startsWith("/") ? normalized : `/${normalized}`;
     return `${base}${normalizedPath}`;
   };

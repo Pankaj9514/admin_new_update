@@ -1,9 +1,10 @@
+from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi_cache import FastAPICache
-from sqlalchemy import Date, cast, func
+from sqlalchemy import Date, case, cast, distinct, func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -315,6 +316,478 @@ def get_dashboard_stats(
         or 0
     )
     total_university_assignments = total_university_course_assignments + total_university_assessment_assignments
+
+    cohort_rows = (
+        db.query(
+            models.UniversityCohort.id.label("id"),
+            models.UniversityCohort.code.label("code"),
+            models.UniversityCohort.name.label("name"),
+            models.UniversityCohort.program.label("program"),
+            models.UniversityCohort.department.label("department"),
+        )
+        .filter(models.UniversityCohort.tenant_id == tenant_id)
+        .all()
+    )
+    student_membership_rows = (
+        db.query(
+            models.UniversityCohortMembership.cohort_id.label("cohort_id"),
+            func.count(distinct(models.UniversityCohortMembership.user_id)).label("students"),
+        )
+        .filter(
+            models.UniversityCohortMembership.tenant_id == tenant_id,
+            func.lower(func.coalesce(models.UniversityCohortMembership.role, "")) == "student",
+        )
+        .group_by(models.UniversityCohortMembership.cohort_id)
+        .all()
+    )
+    student_membership_map = {int(row.cohort_id): int(row.students or 0) for row in student_membership_rows}
+
+    cohort_course_assignment_rows = (
+        db.query(
+            models.UniversityCourseAssignment.cohort_id.label("cohort_id"),
+            func.count(models.UniversityCourseAssignment.id).label("count"),
+        )
+        .filter(models.UniversityCourseAssignment.tenant_id == tenant_id)
+        .group_by(models.UniversityCourseAssignment.cohort_id)
+        .all()
+    )
+    cohort_course_assignment_map = {int(row.cohort_id): int(row.count or 0) for row in cohort_course_assignment_rows}
+
+    cohort_assessment_assignment_rows = (
+        db.query(
+            models.UniversityAssessmentAssignment.cohort_id.label("cohort_id"),
+            func.count(models.UniversityAssessmentAssignment.id).label("count"),
+        )
+        .filter(models.UniversityAssessmentAssignment.tenant_id == tenant_id)
+        .group_by(models.UniversityAssessmentAssignment.cohort_id)
+        .all()
+    )
+    cohort_assessment_assignment_map = {
+        int(row.cohort_id): int(row.count or 0) for row in cohort_assessment_assignment_rows
+    }
+
+    student_cohort_bubble_data: List[Dict[str, Any]] = []
+    for row in cohort_rows:
+        cohort_id = int(row.id)
+        students = int(student_membership_map.get(cohort_id, 0))
+        course_assignments = int(cohort_course_assignment_map.get(cohort_id, 0))
+        assessment_assignments = int(cohort_assessment_assignment_map.get(cohort_id, 0))
+        assignment_load = course_assignments + assessment_assignments
+        if students <= 0 and assignment_load <= 0:
+            continue
+
+        student_cohort_bubble_data.append(
+            {
+                "id": cohort_id,
+                "label": f"{row.code} • {row.name}",
+                "code": row.code,
+                "name": row.name,
+                "program": row.program,
+                "department": row.department,
+                "students": students,
+                "courseAssignments": course_assignments,
+                "assessmentAssignments": assessment_assignments,
+                "assignmentLoad": assignment_load,
+                "x": assignment_load,
+                "y": students,
+                "z": max(8, students + (assignment_load * 2)),
+            }
+        )
+    student_cohort_bubble_data.sort(key=lambda item: (item["students"], item["assignmentLoad"]), reverse=True)
+
+    course_rows = (
+        db.query(
+            models.Course.id.label("id"),
+            models.Course.title.label("title"),
+            models.Course.category.label("category"),
+        )
+        .filter(models.Course.tenant_id == tenant_id)
+        .all()
+    )
+    course_assignment_rows = (
+        db.query(
+            models.UniversityCourseAssignment.course_id.label("course_id"),
+            func.count(models.UniversityCourseAssignment.id).label("assignments"),
+            func.count(distinct(models.UniversityCourseAssignment.cohort_id)).label("cohorts"),
+        )
+        .filter(models.UniversityCourseAssignment.tenant_id == tenant_id)
+        .group_by(models.UniversityCourseAssignment.course_id)
+        .all()
+    )
+    course_assignment_map = {int(row.course_id): int(row.assignments or 0) for row in course_assignment_rows}
+    course_cohort_map = {int(row.course_id): int(row.cohorts or 0) for row in course_assignment_rows}
+
+    course_student_rows = (
+        db.query(
+            models.UniversityCourseAssignment.course_id.label("course_id"),
+            func.count(distinct(models.UniversityStudentCourseActivity.student_id)).label("students"),
+            func.sum(
+                case(
+                    (
+                        func.lower(func.coalesce(models.UniversityStudentCourseActivity.status, ""))
+                        == "completed",
+                        1,
+                    ),
+                    else_=0,
+                )
+            ).label("completed"),
+        )
+        .join(
+            models.UniversityStudentCourseActivity,
+            models.UniversityStudentCourseActivity.assignment_id == models.UniversityCourseAssignment.id,
+            isouter=True,
+        )
+        .filter(models.UniversityCourseAssignment.tenant_id == tenant_id)
+        .group_by(models.UniversityCourseAssignment.course_id)
+        .all()
+    )
+    course_students_map = {int(row.course_id): int(row.students or 0) for row in course_student_rows}
+    course_completed_map = {int(row.course_id): int(row.completed or 0) for row in course_student_rows}
+
+    student_course_bubble_data: List[Dict[str, Any]] = []
+    for row in course_rows:
+        course_id = int(row.id)
+        assignments = int(course_assignment_map.get(course_id, 0))
+        cohorts = int(course_cohort_map.get(course_id, 0))
+        students = int(course_students_map.get(course_id, 0))
+        completed = int(course_completed_map.get(course_id, 0))
+        if assignments <= 0 and students <= 0:
+            continue
+
+        completion_rate = round((completed / students) * 100, 1) if students > 0 else 0.0
+        student_course_bubble_data.append(
+            {
+                "id": course_id,
+                "label": row.title,
+                "title": row.title,
+                "category": row.category,
+                "students": students,
+                "cohorts": cohorts,
+                "assignments": assignments,
+                "completed": completed,
+                "completionRate": completion_rate,
+                "x": max(1, cohorts),
+                "y": students,
+                "z": max(8, students + completed),
+            }
+        )
+    student_course_bubble_data.sort(key=lambda item: (item["students"], item["cohorts"]), reverse=True)
+
+    student_rows = (
+        db.query(
+            models.User.id.label("id"),
+            models.User.first_name.label("first_name"),
+            models.User.last_name.label("last_name"),
+            models.User.email.label("email"),
+        )
+        .filter(
+            models.User.tenant_id == tenant_id,
+            func.lower(func.coalesce(models.User.user_type, "")).in_(tuple(STUDENT_USER_TYPES)),
+        )
+        .all()
+    )
+    student_metrics: Dict[int, Dict[str, Any]] = {}
+    for row in student_rows:
+        student_id = int(row.id)
+        email = (row.email or "").strip()
+        student_metrics[student_id] = {
+            "id": student_id,
+            "name": _full_name(row.first_name, row.last_name, email),
+            "email": email,
+            "cohortLabel": "Unassigned cohort",
+            "courseTotal": 0,
+            "courseCompleted": 0,
+            "assessmentTotal": 0,
+            "assessmentCompleted": 0,
+            "progressSum": 0,
+            "progressCount": 0,
+            "reviewUp": 0,
+            "reviewDown": 0,
+            "totalAssignments": 0,
+            "completedAssignments": 0,
+        }
+
+    student_cohorts_map: Dict[int, List[Dict[str, Any]]] = defaultdict(list)
+    cohort_membership_rows = (
+        db.query(
+            models.UniversityCohortMembership.user_id.label("student_id"),
+            models.UniversityCohort.id.label("cohort_id"),
+            models.UniversityCohort.code.label("code"),
+            models.UniversityCohort.name.label("name"),
+            models.UniversityCohortMembership.joined_at.label("joined_at"),
+        )
+        .join(
+            models.UniversityCohort,
+            models.UniversityCohort.id == models.UniversityCohortMembership.cohort_id,
+        )
+        .filter(
+            models.UniversityCohortMembership.tenant_id == tenant_id,
+            models.UniversityCohort.tenant_id == tenant_id,
+            func.lower(func.coalesce(models.UniversityCohortMembership.role, "")) == "student",
+        )
+        .all()
+    )
+    for row in cohort_membership_rows:
+        student_id = int(row.student_id)
+        if student_id not in student_metrics:
+            continue
+        cohort_entry = {
+            "id": int(row.cohort_id),
+            "label": f"{row.code} • {row.name}",
+            "joinedAt": row.joined_at,
+        }
+        student_cohorts_map[student_id].append(cohort_entry)
+
+    for student_id, cohorts in student_cohorts_map.items():
+        if not cohorts:
+            continue
+        cohorts.sort(
+            key=lambda entry: entry["joinedAt"] or datetime.min,
+            reverse=True,
+        )
+        student_metrics[student_id]["cohortLabel"] = cohorts[0]["label"]
+
+    course_performance_map: Dict[int, Dict[str, Any]] = {}
+    course_activity_rows = (
+        db.query(
+            models.UniversityStudentCourseActivity.student_id.label("student_id"),
+            models.UniversityStudentCourseActivity.status.label("status"),
+            models.UniversityStudentCourseActivity.progress_percent.label("progress_percent"),
+            models.UniversityCourseAssignment.course_id.label("course_id"),
+            models.Course.title.label("course_title"),
+        )
+        .join(
+            models.UniversityCourseAssignment,
+            models.UniversityCourseAssignment.id == models.UniversityStudentCourseActivity.assignment_id,
+        )
+        .join(models.Course, models.Course.id == models.UniversityCourseAssignment.course_id)
+        .filter(
+            models.UniversityStudentCourseActivity.tenant_id == tenant_id,
+            models.UniversityCourseAssignment.tenant_id == tenant_id,
+            models.Course.tenant_id == tenant_id,
+        )
+        .all()
+    )
+    for row in course_activity_rows:
+        student_id = int(row.student_id)
+        metrics = student_metrics.get(student_id)
+        if not metrics:
+            continue
+        status = str(row.status or "").strip().lower()
+        progress_percent = max(0, min(100, int(row.progress_percent or 0)))
+
+        metrics["courseTotal"] += 1
+        metrics["totalAssignments"] += 1
+        metrics["progressSum"] += progress_percent
+        metrics["progressCount"] += 1
+        if status == "completed":
+            metrics["courseCompleted"] += 1
+            metrics["completedAssignments"] += 1
+
+        course_id = int(row.course_id)
+        course_entry = course_performance_map.get(course_id)
+        if not course_entry:
+            course_entry = {
+                "id": course_id,
+                "label": row.course_title,
+                "students": set(),
+                "progressSum": 0,
+                "count": 0,
+                "completed": 0,
+            }
+            course_performance_map[course_id] = course_entry
+        course_entry["students"].add(student_id)
+        course_entry["progressSum"] += progress_percent
+        course_entry["count"] += 1
+        if status == "completed":
+            course_entry["completed"] += 1
+
+    assessment_activity_rows = (
+        db.query(
+            models.UniversityStudentAssessmentActivity.student_id.label("student_id"),
+            models.UniversityStudentAssessmentActivity.status.label("status"),
+            models.UniversityStudentAssessmentActivity.progress_percent.label("progress_percent"),
+        )
+        .filter(models.UniversityStudentAssessmentActivity.tenant_id == tenant_id)
+        .all()
+    )
+    for row in assessment_activity_rows:
+        student_id = int(row.student_id)
+        metrics = student_metrics.get(student_id)
+        if not metrics:
+            continue
+        status = str(row.status or "").strip().lower()
+        progress_percent = max(0, min(100, int(row.progress_percent or 0)))
+
+        metrics["assessmentTotal"] += 1
+        metrics["totalAssignments"] += 1
+        metrics["progressSum"] += progress_percent
+        metrics["progressCount"] += 1
+        if status == "completed":
+            metrics["assessmentCompleted"] += 1
+            metrics["completedAssignments"] += 1
+
+    course_review_rows = (
+        db.query(
+            models.UniversityTeacherReview.student_id.label("student_id"),
+            models.UniversityTeacherReview.reaction.label("reaction"),
+        )
+        .filter(models.UniversityTeacherReview.tenant_id == tenant_id)
+        .all()
+    )
+    for row in course_review_rows:
+        student_id = int(row.student_id)
+        metrics = student_metrics.get(student_id)
+        if not metrics:
+            continue
+        reaction = str(row.reaction or "").strip().lower()
+        if reaction == "thumbs_up":
+            metrics["reviewUp"] += 1
+        elif reaction == "thumbs_down":
+            metrics["reviewDown"] += 1
+
+    assessment_review_rows = (
+        db.query(
+            models.UniversityTeacherAssessmentReview.student_id.label("student_id"),
+            models.UniversityTeacherAssessmentReview.reaction.label("reaction"),
+        )
+        .filter(models.UniversityTeacherAssessmentReview.tenant_id == tenant_id)
+        .all()
+    )
+    for row in assessment_review_rows:
+        student_id = int(row.student_id)
+        metrics = student_metrics.get(student_id)
+        if not metrics:
+            continue
+        reaction = str(row.reaction or "").strip().lower()
+        if reaction == "thumbs_up":
+            metrics["reviewUp"] += 1
+        elif reaction == "thumbs_down":
+            metrics["reviewDown"] += 1
+
+    student_comparison_data: List[Dict[str, Any]] = []
+    class_performance_aggregate: Dict[int, Dict[str, Any]] = {}
+
+    for student_id, metrics in student_metrics.items():
+        course_completion = (
+            round((metrics["courseCompleted"] / metrics["courseTotal"]) * 100, 1)
+            if metrics["courseTotal"] > 0
+            else 0.0
+        )
+        assessment_completion = (
+            round((metrics["assessmentCompleted"] / metrics["assessmentTotal"]) * 100, 1)
+            if metrics["assessmentTotal"] > 0
+            else 0.0
+        )
+        avg_progress = (
+            round(metrics["progressSum"] / metrics["progressCount"], 1)
+            if metrics["progressCount"] > 0
+            else 0.0
+        )
+        review_total = metrics["reviewUp"] + metrics["reviewDown"]
+        review_score = round((metrics["reviewUp"] / review_total) * 100, 1) if review_total > 0 else 50.0
+
+        if metrics["totalAssignments"] > 0:
+            overall_score = round(
+                (assessment_completion * 0.35)
+                + (course_completion * 0.30)
+                + (avg_progress * 0.20)
+                + (review_score * 0.15),
+                1,
+            )
+        else:
+            overall_score = 0.0
+
+        student_comparison_data.append(
+            {
+                "id": metrics["id"],
+                "name": metrics["name"],
+                "email": metrics["email"],
+                "cohortLabel": metrics["cohortLabel"],
+                "overallScore": overall_score,
+                "courseCompletion": course_completion,
+                "assessmentCompletion": assessment_completion,
+                "avgProgress": avg_progress,
+                "reviewScore": review_score,
+                "totalAssignments": int(metrics["totalAssignments"]),
+                "completedAssignments": int(metrics["completedAssignments"]),
+            }
+        )
+
+        cohorts_for_student = student_cohorts_map.get(student_id, [])
+        blended_completion = round((course_completion + assessment_completion) / 2, 1)
+        for cohort in cohorts_for_student:
+            cohort_id = int(cohort["id"])
+            cohort_entry = class_performance_aggregate.get(cohort_id)
+            if not cohort_entry:
+                cohort_entry = {
+                    "id": cohort_id,
+                    "label": cohort["label"],
+                    "students": set(),
+                    "scoreSum": 0.0,
+                    "completionSum": 0.0,
+                    "count": 0,
+                }
+                class_performance_aggregate[cohort_id] = cohort_entry
+
+            cohort_entry["students"].add(student_id)
+            cohort_entry["scoreSum"] += overall_score
+            cohort_entry["completionSum"] += blended_completion
+            cohort_entry["count"] += 1
+
+    student_comparison_data.sort(
+        key=lambda item: (float(item["overallScore"]), int(item["completedAssignments"]), int(item["totalAssignments"])),
+        reverse=True,
+    )
+
+    class_performance_data: List[Dict[str, Any]] = []
+    for cohort_entry in class_performance_aggregate.values():
+        sample_count = int(cohort_entry["count"])
+        if sample_count <= 0:
+            continue
+        class_performance_data.append(
+            {
+                "id": int(cohort_entry["id"]),
+                "label": cohort_entry["label"],
+                "avgScore": round(float(cohort_entry["scoreSum"]) / sample_count, 1),
+                "students": len(cohort_entry["students"]),
+                "completionRate": round(float(cohort_entry["completionSum"]) / sample_count, 1),
+            }
+        )
+    class_performance_data.sort(key=lambda item: float(item["avgScore"]), reverse=True)
+
+    course_performance_data: List[Dict[str, Any]] = []
+    for course_entry in course_performance_map.values():
+        sample_count = int(course_entry["count"])
+        if sample_count <= 0:
+            continue
+        completion_rate = round((int(course_entry["completed"]) / sample_count) * 100, 1)
+        avg_progress = round(float(course_entry["progressSum"]) / sample_count, 1)
+        avg_score = round((completion_rate * 0.55) + (avg_progress * 0.45), 1)
+        course_performance_data.append(
+            {
+                "id": int(course_entry["id"]),
+                "label": course_entry["label"],
+                "avgScore": avg_score,
+                "students": len(course_entry["students"]),
+                "completionRate": completion_rate,
+                "avgProgress": avg_progress,
+            }
+        )
+    course_performance_data.sort(key=lambda item: float(item["avgScore"]), reverse=True)
+
+    best_student = student_comparison_data[0] if student_comparison_data else None
+    best_class = class_performance_data[0] if class_performance_data else None
+    best_course = course_performance_data[0] if course_performance_data else None
+    at_risk_count = sum(
+        1
+        for item in student_comparison_data
+        if int(item["totalAssignments"]) > 0
+        and (
+            float(item["overallScore"]) < 45
+            or ((float(item["courseCompletion"]) + float(item["assessmentCompletion"])) / 2) < 35
+        )
+    )
 
     seven_days_ago = now - timedelta(days=7)
     enrollments_count = (
@@ -674,6 +1147,44 @@ def get_dashboard_stats(
             'enrollments': enrollments_count,
             'submissions': submissions_count,
             'courseUpdates': course_updates_count,
+        },
+        'studentCohortBubbleData': student_cohort_bubble_data,
+        'studentCourseBubbleData': student_course_bubble_data,
+        'studentComparisonData': student_comparison_data[:40],
+        'classPerformanceData': class_performance_data[:20],
+        'coursePerformanceData': course_performance_data[:20],
+        'comparisonInsights': {
+            'bestStudent': (
+                {
+                    'id': int(best_student['id']),
+                    'name': best_student['name'],
+                    'cohortLabel': best_student['cohortLabel'],
+                    'score': float(best_student['overallScore']),
+                }
+                if best_student
+                else None
+            ),
+            'bestClass': (
+                {
+                    'id': int(best_class['id']),
+                    'label': best_class['label'],
+                    'avgScore': float(best_class['avgScore']),
+                    'students': int(best_class['students']),
+                }
+                if best_class
+                else None
+            ),
+            'bestCourse': (
+                {
+                    'id': int(best_course['id']),
+                    'label': best_course['label'],
+                    'avgScore': float(best_course['avgScore']),
+                    'students': int(best_course['students']),
+                }
+                if best_course
+                else None
+            ),
+            'atRiskCount': int(at_risk_count),
         },
         'recentActivity': recent_activity,
         'revenueData': [],

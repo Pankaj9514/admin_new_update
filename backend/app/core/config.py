@@ -48,6 +48,10 @@ class Settings:
         "FRONTEND_URL",
         "https://app.growqr.ai" if IS_PRODUCTION else "http://localhost:3000",
     )
+    BACKEND_PUBLIC_URL: str = os.getenv(
+        "BACKEND_PUBLIC_URL",
+        "" if IS_PRODUCTION else "http://localhost:8000",
+    )
 
     # Auth
     SECRET_KEY: str = os.getenv("SECRET_KEY", "your-default-secret-key-for-dev" if not IS_PRODUCTION else "")
@@ -78,11 +82,21 @@ class Settings:
     AUTH_RESEND_VERIFICATION_RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("AUTH_RESEND_VERIFICATION_RATE_LIMIT_WINDOW_SECONDS", "300"))
     AUTH_RESET_PASSWORD_RATE_LIMIT_MAX_REQUESTS: int = int(os.getenv("AUTH_RESET_PASSWORD_RATE_LIMIT_MAX_REQUESTS", "10"))
     AUTH_RESET_PASSWORD_RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("AUTH_RESET_PASSWORD_RATE_LIMIT_WINDOW_SECONDS", "300"))
+    ASSIGNMENT_REMINDER_AUTOMATION_ENABLED: bool = _as_bool(
+        os.getenv("ASSIGNMENT_REMINDER_AUTOMATION_ENABLED"),
+        default=False,
+    )
+    ASSIGNMENT_REMINDER_INTERVAL_MINUTES: int = int(os.getenv("ASSIGNMENT_REMINDER_INTERVAL_MINUTES", "60"))
+    ASSIGNMENT_REMINDER_DUE_SOON_WINDOW_HOURS: int = int(os.getenv("ASSIGNMENT_REMINDER_DUE_SOON_WINDOW_HOURS", "24"))
 
     if IS_PRODUCTION:
         if not DATABASE_URL:
             raise RuntimeError("DATABASE_URL must be set in production.")
         if not SECRET_KEY or SECRET_KEY == "your-default-secret-key-for-dev" or len(SECRET_KEY) < 32:
             raise RuntimeError("SECRET_KEY must be a strong value (>=32 chars) in production.")
+        if not BACKEND_PUBLIC_URL:
+            raise RuntimeError("BACKEND_PUBLIC_URL must be set in production.")
+        if not FRONTEND_URL:
+            raise RuntimeError("FRONTEND_URL must be set in production.")
 
 settings = Settings()

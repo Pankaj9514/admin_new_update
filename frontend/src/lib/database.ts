@@ -20,6 +20,8 @@ import {
   UniversityAssessmentAssignment,
   UniversityCourseAssignment,
   UniversityOverviewReport,
+  UniversityReminderConfig,
+  UniversityReminderRunSummary,
   UniversityStudentAssessmentActivity,
   UniversityStudentCourseActivity,
   UniversityTeacherAssessmentReview,
@@ -585,6 +587,34 @@ export async function fetchUniversityOverview(params: {
   });
   const query = queryParams.toString();
   return apiFetch<UniversityOverviewReport>(`/university/reports/overview${query ? `?${query}` : ''}`);
+}
+
+export async function fetchUniversityReminderConfig(): Promise<UniversityReminderConfig> {
+  return apiFetch<UniversityReminderConfig>('/university/reminders/config');
+}
+
+export async function updateUniversityReminderConfig(payload: {
+  enabled?: boolean;
+  interval_minutes?: number;
+  due_soon_window_hours?: number;
+}): Promise<UniversityReminderConfig & { success?: boolean }> {
+  return apiFetch<UniversityReminderConfig & { success?: boolean }>('/university/reminders/config', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function runUniversityPendingReminders(params: {
+  dry_run?: boolean;
+  due_soon_window_hours?: number;
+} = {}): Promise<UniversityReminderRunSummary> {
+  const query = new URLSearchParams({
+    dry_run: String(Boolean(params.dry_run)),
+    ...(params.due_soon_window_hours ? { due_soon_window_hours: String(params.due_soon_window_hours) } : {}),
+  });
+  return apiFetch<UniversityReminderRunSummary>(`/university/reminders/pending?${query.toString()}`, {
+    method: 'POST',
+  });
 }
 
 // Dashboard stats

@@ -10,6 +10,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.clerk import clerk_is_configured, send_clerk_invitation
 from app.core.mail import send_email
 from app.core.security import enforce_password_policy, get_current_admin, hash_password
 from app.database import get_db
@@ -41,6 +42,17 @@ def _public_metadata(raw_metadata: Any) -> Dict[str, Any]:
     if not settings.EXPOSE_MAGIC_LINK_TOKEN:
         payload.pop("magic_token", None)
     return payload
+
+
+def _has_internal_email_service() -> bool:
+    if bool(settings.RESEND_API_KEY):
+        return True
+    return bool(
+        settings.SMTP_HOST
+        and settings.SMTP_PORT
+        and settings.SMTP_USER
+        and settings.SMTP_PASSWORD
+    )
 
 
 def _normalize_user_type(raw_value: Any) -> str:
@@ -779,7 +791,39 @@ def regenerate_candidate_qr(
         f"Hello {display_name},\n\nUse the link below to log in to your dashboard:\n\n{login_url}\n\n"
         "This link expires in 7 days."
     )
-    background_tasks.add_task(send_email, user.email, subject, body, display_name, login_url, "Access Dashboard")
+    internal_email_available = _has_internal_email_service()
+    if internal_email_available:
+        background_tasks.add_task(
+            send_email,
+            user.email,
+            subject,
+            body,
+            display_name,
+            login_url,
+            "Access Dashboard",
+            tenant_id,
+        )
+    if clerk_is_configured():
+        background_tasks.add_task(
+            send_clerk_invitation,
+            user.email,
+            {"source": "candidate_regenerate_qr", "invited": True, "candidate_id": user.id},
+            settings.CLERK_REDIRECT_URL,
+            None,
+            tenant_id,
+            not internal_email_available,
+        )
+    elif not internal_email_available:
+        background_tasks.add_task(
+            send_email,
+            user.email,
+            subject,
+            body,
+            display_name,
+            login_url,
+            "Access Dashboard",
+            tenant_id,
+        )
 
     response: Dict[str, Any] = {"success": True, "message": "Login link regenerated."}
     if settings.EXPOSE_MAGIC_LINK_TOKEN:

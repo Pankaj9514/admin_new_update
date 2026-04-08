@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { getApiBase } from "@/lib/api";
 import type { CourseContent } from "@/lib/types";
 
 export type CourseCategory = "DEVELOPMENTS" | "DESIGN" | "MARKETING" | "DATA SCIENCE";
@@ -69,7 +70,7 @@ const resolveAssetUrl = (value?: string): string => {
   const normalized = String(value || "").trim();
   if (!normalized) return "";
   if (normalized.startsWith("http://") || normalized.startsWith("https://")) return normalized;
-  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api").replace(/\/api\/?$/, "");
+  const base = getApiBase().replace(/\/api\/?$/, "");
   const path = normalized.startsWith("/") ? normalized : `/${normalized}`;
   return `${base}${path}`;
 };

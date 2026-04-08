@@ -26,8 +26,11 @@ import {
   Bar,
   LineChart,
   Line,
+  ScatterChart,
+  Scatter,
   XAxis,
   YAxis,
+  ZAxis,
   CartesianGrid,
   Tooltip,
   Legend,
@@ -78,6 +81,17 @@ const defaultStats: DashboardStats = {
     submissions: 0,
     courseUpdates: 0,
   },
+  studentCohortBubbleData: [],
+  studentCourseBubbleData: [],
+  studentComparisonData: [],
+  classPerformanceData: [],
+  coursePerformanceData: [],
+  comparisonInsights: {
+    bestStudent: null,
+    bestClass: null,
+    bestCourse: null,
+    atRiskCount: 0,
+  },
   recentActivity: [],
 };
 
@@ -99,6 +113,8 @@ const LIVE_REFRESH_INTERVAL_MS = 10000;
 
 export default function DashboardPage() {
   const router = useRouter();
+  const allowDashboardDemoData =
+    process.env.NEXT_PUBLIC_DASHBOARD_DEMO_DATA === "true" || process.env.NODE_ENV !== "production";
   const [stats, setStats] = useState<DashboardStats>(defaultStats);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -106,6 +122,8 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [activityTab, setActivityTab] = useState<'all' | 'enrollments' | 'submissions' | 'course-updates'>('all');
   const [activityPage, setActivityPage] = useState(1);
+  const [studentBubbleView, setStudentBubbleView] = useState<'cohort' | 'course'>('cohort');
+  const [comparisonHoverLabel, setComparisonHoverLabel] = useState<string | null>(null);
 
   useEffect(() => {
     const loadStats = async (showSpinner = true) => {
@@ -136,6 +154,12 @@ export default function DashboardPage() {
           resumeUploadsLast7Days: Number(data?.resumeUploadsLast7Days ?? 0),
           resumeUploadsLast30Days: Number(data?.resumeUploadsLast30Days ?? 0),
           activitySummary: data?.activitySummary ?? defaultStats.activitySummary,
+          studentCohortBubbleData: Array.isArray(data?.studentCohortBubbleData) ? data.studentCohortBubbleData : [],
+          studentCourseBubbleData: Array.isArray(data?.studentCourseBubbleData) ? data.studentCourseBubbleData : [],
+          studentComparisonData: Array.isArray(data?.studentComparisonData) ? data.studentComparisonData : [],
+          classPerformanceData: Array.isArray(data?.classPerformanceData) ? data.classPerformanceData : [],
+          coursePerformanceData: Array.isArray(data?.coursePerformanceData) ? data.coursePerformanceData : [],
+          comparisonInsights: data?.comparisonInsights ?? defaultStats.comparisonInsights,
           recentActivity: Array.isArray(data?.recentActivity) ? data.recentActivity : [],
         });
       } catch (err: any) {
@@ -275,10 +299,143 @@ export default function DashboardPage() {
     },
     platformActivityByDay[0]
   );
+  const bubblePalette = ['#0EA5E9', '#10B981', '#6366F1', '#F59E0B', '#14B8A6', '#A855F7', '#22C55E', '#F97316'];
+  const cohortBubbleData = (Array.isArray(stats.studentCohortBubbleData) ? stats.studentCohortBubbleData : []).map((point, index) => ({
+    ...point,
+    color: bubblePalette[index % bubblePalette.length],
+  }));
+  const courseBubbleData = (Array.isArray(stats.studentCourseBubbleData) ? stats.studentCourseBubbleData : []).map((point, index) => ({
+    ...point,
+    color: bubblePalette[index % bubblePalette.length],
+  }));
+  const demoCohortBubbleData = [
+    { id: -1, label: 'CSE-BTECH-S6-A', code: 'CSE-BTECH-S6-A', name: 'B.Tech CSE Sem 6 A', program: 'B.Tech', department: 'Computer Science', students: 42, courseAssignments: 8, assessmentAssignments: 4, assignmentLoad: 12, x: 12, y: 42, z: 68, color: '#0EA5E9' },
+    { id: -2, label: 'ECE-BTECH-S4-B', code: 'ECE-BTECH-S4-B', name: 'B.Tech ECE Sem 4 B', program: 'B.Tech', department: 'Electronics', students: 35, courseAssignments: 6, assessmentAssignments: 3, assignmentLoad: 9, x: 9, y: 35, z: 55, color: '#10B981' },
+    { id: -3, label: 'MBA-SEM2-A', code: 'MBA-SEM2-A', name: 'MBA Semester 2 A', program: 'MBA', department: 'Management', students: 28, courseAssignments: 5, assessmentAssignments: 2, assignmentLoad: 7, x: 7, y: 28, z: 46, color: '#6366F1' },
+    { id: -4, label: 'BBA-SEM1-C', code: 'BBA-SEM1-C', name: 'BBA Semester 1 C', program: 'BBA', department: 'Business', students: 31, courseAssignments: 4, assessmentAssignments: 2, assignmentLoad: 6, x: 6, y: 31, z: 49, color: '#F59E0B' },
+    { id: -5, label: 'MCA-SEM3-A', code: 'MCA-SEM3-A', name: 'MCA Semester 3 A', program: 'MCA', department: 'Computer Applications', students: 24, courseAssignments: 7, assessmentAssignments: 3, assignmentLoad: 10, x: 10, y: 24, z: 44, color: '#14B8A6' },
+  ];
+  const demoCourseBubbleData = [
+    { id: -11, label: 'SQL Learning Guide Course', title: 'SQL Learning Guide Course', category: 'Data', students: 64, cohorts: 5, assignments: 9, completed: 41, completionRate: 64.1, x: 5, y: 64, z: 105, color: '#0EA5E9' },
+    { id: -12, label: 'Python Fundamentals', title: 'Python Fundamentals', category: 'Programming', students: 72, cohorts: 6, assignments: 10, completed: 48, completionRate: 66.7, x: 6, y: 72, z: 120, color: '#10B981' },
+    { id: -13, label: 'Business Communication', title: 'Business Communication', category: 'Soft Skills', students: 39, cohorts: 4, assignments: 6, completed: 25, completionRate: 64.1, x: 4, y: 39, z: 72, color: '#6366F1' },
+    { id: -14, label: 'Machine Learning Basics', title: 'Machine Learning Basics', category: 'AI', students: 33, cohorts: 3, assignments: 5, completed: 18, completionRate: 54.5, x: 3, y: 33, z: 59, color: '#F59E0B' },
+    { id: -15, label: 'Presentation Mastery', title: 'Presentation Mastery', category: 'Communication', students: 26, cohorts: 3, assignments: 4, completed: 16, completionRate: 61.5, x: 3, y: 26, z: 50, color: '#14B8A6' },
+  ];
+  const minimumBubblePoints = 6;
+  const meaningfulCohortBubbleData = cohortBubbleData.filter((point) => Number(point.students ?? point.y ?? 0) > 0);
+  const meaningfulCourseBubbleData = courseBubbleData.filter((point) => Number(point.students ?? point.y ?? 0) > 0);
+  const effectiveCohortBubbleData = [
+    ...meaningfulCohortBubbleData,
+    ...(allowDashboardDemoData
+      ? demoCohortBubbleData.slice(0, Math.max(0, minimumBubblePoints - meaningfulCohortBubbleData.length))
+      : []),
+  ];
+  const effectiveCourseBubbleData = [
+    ...meaningfulCourseBubbleData,
+    ...(allowDashboardDemoData
+      ? demoCourseBubbleData.slice(0, Math.max(0, minimumBubblePoints - meaningfulCourseBubbleData.length))
+      : []),
+  ];
+  const usingDemoBubbleData =
+    allowDashboardDemoData && (studentBubbleView === 'cohort'
+      ? meaningfulCohortBubbleData.length < minimumBubblePoints
+      : meaningfulCourseBubbleData.length < minimumBubblePoints);
+  const activeStudentBubbleData = studentBubbleView === 'cohort' ? effectiveCohortBubbleData : effectiveCourseBubbleData;
+  const topCohortBubble = effectiveCohortBubbleData.reduce<(typeof effectiveCohortBubbleData)[number] | null>(
+    (best, point) => (!best || point.students > best.students ? point : best),
+    null
+  );
+  const topCourseBubble = effectiveCourseBubbleData.reduce<(typeof effectiveCourseBubbleData)[number] | null>(
+    (best, point) => (!best || point.students > best.students ? point : best),
+    null
+  );
+  const bubbleXAxisLabel =
+    studentBubbleView === 'cohort' ? 'Assigned load (courses + assessments)' : 'Cohorts using this course';
+  const bubbleYAxisLabel = 'Students';
+  const liveStudentComparisonData = Array.isArray(stats.studentComparisonData) ? stats.studentComparisonData : [];
+  const liveClassPerformanceData = Array.isArray(stats.classPerformanceData) ? stats.classPerformanceData : [];
+  const liveCoursePerformanceData = Array.isArray(stats.coursePerformanceData) ? stats.coursePerformanceData : [];
+  const demoStudentComparisonData = [
+    { id: -101, name: "Aarav Sharma", email: "aarav.sharma@demo.edu", cohortLabel: "CSE-BTECH-S6-A • B.Tech CSE Sem 6 A", overallScore: 92.4, courseCompletion: 95, assessmentCompletion: 88, avgProgress: 93, reviewScore: 100, totalAssignments: 18, completedAssignments: 16 },
+    { id: -102, name: "Diya Verma", email: "diya.verma@demo.edu", cohortLabel: "CSE-BTECH-S6-A • B.Tech CSE Sem 6 A", overallScore: 88.1, courseCompletion: 90, assessmentCompletion: 84, avgProgress: 89, reviewScore: 100, totalAssignments: 17, completedAssignments: 14 },
+    { id: -103, name: "Rohan Deshmukh", email: "rohan.deshmukh@demo.edu", cohortLabel: "ECE-BTECH-S4-B • B.Tech ECE Sem 4 B", overallScore: 80.7, courseCompletion: 82, assessmentCompletion: 74, avgProgress: 81, reviewScore: 88, totalAssignments: 16, completedAssignments: 12 },
+    { id: -104, name: "Meera Kapoor", email: "meera.kapoor@demo.edu", cohortLabel: "MBA-SEM2-A • MBA Semester 2 A", overallScore: 76.5, courseCompletion: 78, assessmentCompletion: 69, avgProgress: 80, reviewScore: 85, totalAssignments: 14, completedAssignments: 10 },
+    { id: -105, name: "Kavya Nair", email: "kavya.nair@demo.edu", cohortLabel: "BBA-SEM1-C • BBA Semester 1 C", overallScore: 72.3, courseCompletion: 74, assessmentCompletion: 66, avgProgress: 75, reviewScore: 80, totalAssignments: 13, completedAssignments: 9 },
+    { id: -106, name: "Lakshya Agarwal", email: "lakshya.agarwal@demo.edu", cohortLabel: "MCA-SEM3-A • MCA Semester 3 A", overallScore: 66.4, courseCompletion: 68, assessmentCompletion: 59, avgProgress: 67, reviewScore: 78, totalAssignments: 12, completedAssignments: 7 },
+    { id: -107, name: "Priya Saxena", email: "priya.saxena@demo.edu", cohortLabel: "ECE-BTECH-S4-B • B.Tech ECE Sem 4 B", overallScore: 58.8, courseCompletion: 57, assessmentCompletion: 52, avgProgress: 61, reviewScore: 70, totalAssignments: 11, completedAssignments: 5 },
+    { id: -108, name: "Manav Goyal", email: "manav.goyal@demo.edu", cohortLabel: "CSE-BTECH-S6-A • B.Tech CSE Sem 6 A", overallScore: 43.1, courseCompletion: 45, assessmentCompletion: 33, avgProgress: 49, reviewScore: 42, totalAssignments: 10, completedAssignments: 3 },
+  ];
+  const demoClassPerformanceData = [
+    { id: -201, label: "CSE-BTECH-S6-A • B.Tech CSE Sem 6 A", avgScore: 84.6, students: 42, completionRate: 81.2 },
+    { id: -202, label: "ECE-BTECH-S4-B • B.Tech ECE Sem 4 B", avgScore: 73.4, students: 35, completionRate: 69.1 },
+    { id: -203, label: "MBA-SEM2-A • MBA Semester 2 A", avgScore: 70.2, students: 28, completionRate: 67.8 },
+  ];
+  const demoCoursePerformanceData = [
+    { id: -301, label: "Python Fundamentals", avgScore: 86.1, students: 72, completionRate: 79.4, avgProgress: 89.8 },
+    { id: -302, label: "SQL Learning Guide Course", avgScore: 82.7, students: 64, completionRate: 74.3, avgProgress: 87.4 },
+    { id: -303, label: "Business Communication", avgScore: 76.8, students: 39, completionRate: 68.7, avgProgress: 82.3 },
+  ];
+  const minimumComparisonPoints = 8;
+  const meaningfulStudentComparisonData = liveStudentComparisonData.filter(
+    (row) => Number(row.totalAssignments ?? 0) > 0 || Number(row.overallScore ?? 0) > 0
+  );
+  const effectiveStudentComparisonData = [
+    ...meaningfulStudentComparisonData,
+    ...(allowDashboardDemoData
+      ? demoStudentComparisonData.slice(0, Math.max(0, minimumComparisonPoints - meaningfulStudentComparisonData.length))
+      : []),
+  ];
+  const usingDemoComparisonData = allowDashboardDemoData && meaningfulStudentComparisonData.length < minimumComparisonPoints;
+  const effectiveClassPerformanceData = liveClassPerformanceData.length > 0
+    ? liveClassPerformanceData
+    : (allowDashboardDemoData ? demoClassPerformanceData : []);
+  const effectiveCoursePerformanceData = liveCoursePerformanceData.length > 0
+    ? liveCoursePerformanceData
+    : (allowDashboardDemoData ? demoCoursePerformanceData : []);
+  const rankedStudentComparison = [...effectiveStudentComparisonData]
+    .sort((a, b) => Number(b.overallScore || 0) - Number(a.overallScore || 0))
+    .slice(0, 8);
+  const comparisonLeaderboardData = rankedStudentComparison.map((row) => {
+    return {
+      id: row.id,
+      name: row.name,
+      shortName: row.name.length > 18 ? `${row.name.slice(0, 18)}...` : row.name,
+      cohortLabel: row.cohortLabel,
+      overallScore: Number(row.overallScore || 0),
+    };
+  });
+  const comparisonInsights = stats.comparisonInsights ?? defaultStats.comparisonInsights!;
+  const comparisonBestStudent = comparisonInsights.bestStudent && Number(comparisonInsights.bestStudent.score || 0) > 0
+    ? comparisonInsights.bestStudent
+    : (rankedStudentComparison[0]
+      ? {
+          id: rankedStudentComparison[0].id,
+          name: rankedStudentComparison[0].name,
+          cohortLabel: rankedStudentComparison[0].cohortLabel,
+          score: Number(rankedStudentComparison[0].overallScore || 0),
+        }
+      : null);
+  const comparisonBestClass = comparisonInsights.bestClass && Number(comparisonInsights.bestClass.avgScore || 0) > 0
+    ? comparisonInsights.bestClass
+    : (effectiveClassPerformanceData[0] || null);
+  const comparisonBestCourse = comparisonInsights.bestCourse && Number(comparisonInsights.bestCourse.avgScore || 0) > 0
+    ? comparisonInsights.bestCourse
+    : (effectiveCoursePerformanceData[0] || null);
+  const atRiskStudentsCount = Number(
+    comparisonInsights.atRiskCount ??
+    effectiveStudentComparisonData.filter((row) => Number(row.totalAssignments || 0) > 0 && Number(row.overallScore || 0) < 45).length
+  );
 
   useEffect(() => {
     setActivityPage(1);
   }, [activityTab, recentActivity.length]);
+
+  useEffect(() => {
+    if (studentBubbleView === 'cohort' && meaningfulCohortBubbleData.length === 0 && meaningfulCourseBubbleData.length > 0) {
+      setStudentBubbleView('course');
+    }
+  }, [studentBubbleView, meaningfulCohortBubbleData.length, meaningfulCourseBubbleData.length]);
 
   const largePanelCardClass =
     "col-span-12 lg:col-span-6 border-border shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg";
@@ -330,6 +487,51 @@ export default function DashboardPage() {
       iconClass: "text-fuchsia-600 bg-fuchsia-500/10",
     },
   ];
+
+  const renderStudentBubbleTooltip = ({ active, payload }: any) => {
+    if (!active || !payload || payload.length === 0) return null;
+    const point = payload[0]?.payload as any;
+    if (!point) return null;
+
+    return (
+      <div className="rounded-lg border border-border bg-background px-3 py-2 shadow-md min-w-[220px]">
+        <p className="text-sm font-semibold text-foreground">{point.label || 'Unknown'}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {studentBubbleView === 'cohort'
+            ? `${point.program || 'Program not set'} • ${point.department || 'Department not set'}`
+            : `${point.category || 'Uncategorized course'}`}
+        </p>
+        {studentBubbleView === 'cohort' ? (
+          <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+            <p>Students: <span className="font-semibold text-foreground">{Number(point.students || 0)}</span></p>
+            <p>Course assignments: <span className="font-semibold text-foreground">{Number(point.courseAssignments || 0)}</span></p>
+            <p>Assessment assignments: <span className="font-semibold text-foreground">{Number(point.assessmentAssignments || 0)}</span></p>
+          </div>
+        ) : (
+          <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+            <p>Students: <span className="font-semibold text-foreground">{Number(point.students || 0)}</span></p>
+            <p>Cohorts: <span className="font-semibold text-foreground">{Number(point.cohorts || 0)}</span></p>
+            <p>Completion rate: <span className="font-semibold text-foreground">{Number(point.completionRate || 0)}%</span></p>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderComparisonLeaderboardTooltip = ({ active, payload }: any) => {
+    if (!active || !payload || payload.length === 0) return null;
+    const point = payload[0]?.payload as any;
+    if (!point) return null;
+    return (
+      <div className="rounded-lg border border-border bg-background px-3 py-2 shadow-md min-w-[220px]">
+        <p className="text-sm font-semibold text-foreground">{point.name}</p>
+        <p className="text-xs text-muted-foreground mt-1">{point.cohortLabel || "Unassigned cohort"}</p>
+        <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+          <p>Overall score: <span className="font-semibold text-foreground">{Number(point.overallScore || 0).toFixed(1)}%</span></p>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="p-6 lg:p-8 animate-fade-in">
@@ -474,6 +676,293 @@ export default function DashboardPage() {
               })}
             </div>
           </div>
+
+          {/* Student Source Bubble Map */}
+          <Card className="col-span-12 border-border shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-2">
+              <div>
+                <CardTitle className="text-lg font-semibold">Student Source Bubble Map</CardTitle>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Bubble graph for student distribution by class/cohort and most adopted courses.
+                </p>
+                {usingDemoBubbleData && (
+                  <p className="text-[11px] text-amber-600 mt-1">
+                    Showing demo bubble data (live class/course mapping not available yet).
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant={studentBubbleView === 'cohort' ? 'default' : 'outline'}
+                  onClick={() => setStudentBubbleView('cohort')}
+                >
+                  By Class
+                </Button>
+                <Button
+                  size="sm"
+                  variant={studentBubbleView === 'course' ? 'default' : 'outline'}
+                  onClick={() => setStudentBubbleView('course')}
+                >
+                  By Course
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Top Class/Cohort</p>
+                  <p className="text-sm font-semibold text-foreground mt-1 truncate">
+                    {topCohortBubble?.label || 'No cohort data'}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {topCohortBubble ? `${topCohortBubble.students} students` : 'Create cohort memberships to populate'}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Top Course</p>
+                  <p className="text-sm font-semibold text-foreground mt-1 truncate">
+                    {topCourseBubble?.label || 'No course data'}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {topCourseBubble ? `${topCourseBubble.students} students` : 'Assign courses to cohorts to populate'}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Points Plotted</p>
+                  <p className="text-sm font-semibold text-foreground mt-1">
+                    {activeStudentBubbleData.length.toLocaleString()} points
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    X: {bubbleXAxisLabel} • Y: {bubbleYAxisLabel}
+                  </p>
+                </div>
+              </div>
+
+              {activeStudentBubbleData.length > 0 ? (
+                <div className="h-[320px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ScatterChart margin={{ top: 16, right: 24, left: 8, bottom: 8 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                      <XAxis
+                        type="number"
+                        dataKey="x"
+                        name={bubbleXAxisLabel}
+                        allowDecimals={false}
+                        tick={{ fontSize: 12 }}
+                      />
+                      <YAxis
+                        type="number"
+                        dataKey="y"
+                        name={bubbleYAxisLabel}
+                        allowDecimals={false}
+                        tick={{ fontSize: 12 }}
+                      />
+                      <ZAxis type="number" dataKey="z" range={[80, 420]} />
+                      <Tooltip content={renderStudentBubbleTooltip} cursor={{ strokeDasharray: '3 3' }} />
+                      <Scatter data={activeStudentBubbleData}>
+                        {activeStudentBubbleData.map((point, index) => (
+                          <Cell
+                            key={`student-bubble-${point.id}-${index}`}
+                            fill={point.color}
+                            fillOpacity={0.75}
+                            stroke="hsl(var(--background))"
+                            strokeWidth={1.5}
+                          />
+                        ))}
+                      </Scatter>
+                    </ScatterChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-[320px] rounded-lg border border-dashed border-border flex items-center justify-center text-sm text-muted-foreground">
+                  No class/course student distribution data yet.
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Student Comparison Intelligence */}
+          <Card className="col-span-12 border-border shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg font-semibold">Student Comparison Intelligence</CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">
+                Bar comparison of student overall score with class/course-level winners.
+              </p>
+              {usingDemoComparisonData && (
+                <p className="text-[11px] text-amber-600 mt-1">
+                  Showing demo comparison data (live student activity is still sparse).
+                </p>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Best Student</p>
+                  <p className="text-sm font-semibold text-foreground mt-1 truncate">
+                    {comparisonBestStudent?.name || "No student data"}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {comparisonBestStudent ? `${Number(comparisonBestStudent.score || 0).toFixed(1)}%` : "Awaiting data"}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Best Class/Cohort</p>
+                  <p className="text-sm font-semibold text-foreground mt-1 truncate">
+                    {comparisonBestClass?.label || "No class data"}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {comparisonBestClass ? `${Number(comparisonBestClass.avgScore || 0).toFixed(1)}% avg score` : "Awaiting data"}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">Best Course</p>
+                  <p className="text-sm font-semibold text-foreground mt-1 truncate">
+                    {comparisonBestCourse?.label || "No course data"}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {comparisonBestCourse ? `${Number(comparisonBestCourse.avgScore || 0).toFixed(1)}% avg score` : "Awaiting data"}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-xs text-muted-foreground">At Risk Students</p>
+                  <p className="text-sm font-semibold text-foreground mt-1">
+                    {atRiskStudentsCount.toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Score below 45% with active assignments
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                <div className="xl:col-span-8 rounded-xl border border-border p-2">
+                  <div className="px-2 pt-1 pb-2">
+                    <p className="text-[11px] text-muted-foreground">
+                      {comparisonHoverLabel
+                        ? `Hovering: ${comparisonHoverLabel}`
+                        : "Hover on bars to highlight a student comparison"}
+                    </p>
+                  </div>
+                  <div className="h-[340px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={comparisonLeaderboardData}
+                        margin={{ top: 8, right: 20, left: 8, bottom: 52 }}
+                        barCategoryGap={10}
+                        onMouseMove={(state: any) => {
+                          const label = state?.activePayload?.[0]?.payload?.shortName;
+                          setComparisonHoverLabel(typeof label === "string" ? label : null);
+                        }}
+                        onMouseLeave={() => setComparisonHoverLabel(null)}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                        <XAxis
+                          dataKey="shortName"
+                          interval={0}
+                          tick={{ fontSize: 10 }}
+                          angle={-20}
+                          textAnchor="end"
+                          height={56}
+                        />
+                        <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                        <Tooltip content={renderComparisonLeaderboardTooltip} />
+                        <Bar
+                          dataKey="overallScore"
+                          name="Overall Score"
+                          fill="#fb923c"
+                          radius={[6, 6, 0, 0]}
+                          activeBar={{ fill: "#fdba74" }}
+                          onMouseOver={(data: any) =>
+                            setComparisonHoverLabel(typeof data?.shortName === "string" ? data.shortName : null)
+                          }
+                          onMouseOut={() => setComparisonHoverLabel(null)}
+                        >
+                          {comparisonLeaderboardData.map((entry, index) => {
+                            const isActive = !comparisonHoverLabel || comparisonHoverLabel === entry.shortName;
+                            return (
+                              <Cell
+                                key={`overall-cell-${entry.id}-${index}`}
+                                fill="#fb923c"
+                                fillOpacity={isActive ? 0.95 : 0.4}
+                                stroke={isActive ? "#fed7aa" : "none"}
+                                strokeWidth={isActive ? 1 : 0}
+                                cursor="pointer"
+                              />
+                            );
+                          })}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="xl:col-span-4 rounded-xl border border-border p-3">
+                  <p className="text-sm font-semibold text-foreground">Top Student Rankboard</p>
+                  <div className="mt-3 space-y-3">
+                    {rankedStudentComparison.slice(0, 6).map((student, index) => (
+                      <div key={`ranked-student-${student.id}-${index}`} className="rounded-lg border border-border px-3 py-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-medium text-foreground truncate">
+                            #{index + 1} {student.name}
+                          </p>
+                          <span className="text-xs font-semibold text-primary">{Number(student.overallScore || 0).toFixed(1)}%</span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-1 truncate">{student.cohortLabel}</p>
+                        <div className="mt-2 h-1.5 rounded-full bg-muted">
+                          <div
+                            className="h-1.5 rounded-full bg-primary"
+                            style={{ width: `${Math.max(0, Math.min(Number(student.overallScore || 0), 100))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-sm font-semibold text-foreground">Best Classes</p>
+                  <div className="mt-3 space-y-3">
+                    {effectiveClassPerformanceData.slice(0, 3).map((item) => (
+                      <div key={`class-performance-${item.id}`}>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <p className="text-muted-foreground truncate">{item.label}</p>
+                          <span className="font-semibold text-foreground">{Number(item.avgScore || 0).toFixed(1)}%</span>
+                        </div>
+                        <div className="mt-1 h-1.5 rounded-full bg-muted">
+                          <div
+                            className="h-1.5 rounded-full bg-emerald-500"
+                            style={{ width: `${Math.max(0, Math.min(Number(item.avgScore || 0), 100))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <p className="text-sm font-semibold text-foreground">Best Courses</p>
+                  <div className="mt-3 space-y-3">
+                    {effectiveCoursePerformanceData.slice(0, 3).map((item) => (
+                      <div key={`course-performance-${item.id}`}>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <p className="text-muted-foreground truncate">{item.label}</p>
+                          <span className="font-semibold text-foreground">{Number(item.avgScore || 0).toFixed(1)}%</span>
+                        </div>
+                        <div className="mt-1 h-1.5 rounded-full bg-muted">
+                          <div
+                            className="h-1.5 rounded-full bg-violet-500"
+                            style={{ width: `${Math.max(0, Math.min(Number(item.avgScore || 0), 100))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Recent Activity */}
           <Card className={cn(largePanelCardClass, "overflow-hidden h-[460px] flex flex-col")}>

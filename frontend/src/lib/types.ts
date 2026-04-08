@@ -468,6 +468,34 @@ export interface UniversityOverviewReport {
     }>;
 }
 
+export interface UniversityReminderConfig {
+    enabled: boolean;
+    interval_minutes: number;
+    due_soon_window_hours: number;
+    last_run_at?: string | null;
+}
+
+export interface UniversityReminderRunSummary {
+    success: boolean;
+    dry_run: boolean;
+    generated_at: string;
+    due_soon_window_hours: number;
+    total_sent: number;
+    total_failed: number;
+    course: {
+        checked: number;
+        sent: number;
+        failed: number;
+        skipped: number;
+    };
+    assessment: {
+        checked: number;
+        sent: number;
+        failed: number;
+        skipped: number;
+    };
+}
+
 export interface DashboardStats {
     totalUsers: number;
     activeUsers: number;
@@ -508,6 +536,84 @@ export interface DashboardStats {
         enrollments: number;
         submissions: number;
         courseUpdates: number;
+    };
+    studentCohortBubbleData?: Array<{
+        id: number;
+        label: string;
+        code?: string;
+        name?: string;
+        program?: string;
+        department?: string;
+        students: number;
+        courseAssignments: number;
+        assessmentAssignments: number;
+        assignmentLoad: number;
+        x: number;
+        y: number;
+        z: number;
+    }>;
+    studentCourseBubbleData?: Array<{
+        id: number;
+        label: string;
+        title?: string;
+        category?: string;
+        students: number;
+        cohorts: number;
+        assignments: number;
+        completed: number;
+        completionRate: number;
+        x: number;
+        y: number;
+        z: number;
+    }>;
+    studentComparisonData?: Array<{
+        id: number;
+        name: string;
+        email: string;
+        cohortLabel: string;
+        overallScore: number;
+        courseCompletion: number;
+        assessmentCompletion: number;
+        avgProgress: number;
+        reviewScore: number;
+        totalAssignments: number;
+        completedAssignments: number;
+    }>;
+    classPerformanceData?: Array<{
+        id: number;
+        label: string;
+        avgScore: number;
+        students: number;
+        completionRate: number;
+    }>;
+    coursePerformanceData?: Array<{
+        id: number;
+        label: string;
+        avgScore: number;
+        students: number;
+        completionRate: number;
+        avgProgress: number;
+    }>;
+    comparisonInsights?: {
+        bestStudent?: {
+            id: number;
+            name: string;
+            cohortLabel: string;
+            score: number;
+        } | null;
+        bestClass?: {
+            id: number;
+            label: string;
+            avgScore: number;
+            students: number;
+        } | null;
+        bestCourse?: {
+            id: number;
+            label: string;
+            avgScore: number;
+            students: number;
+        } | null;
+        atRiskCount: number;
     };
     recentActivity?: Array<{
         id: string;

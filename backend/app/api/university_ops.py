@@ -1,5 +1,6 @@
 import csv
 import re
+from datetime import datetime
 from io import StringIO
 from typing import Optional
 
@@ -19,6 +20,13 @@ from app.api.university_common import (
     tenant_id_from_user as _tenant_id_from_user,
     user_role as _user_role,
     validate_assigned_teacher as _validate_assigned_teacher,
+)
+from app.core.assignment_reminders import (
+    DEFAULT_REMINDER_CONFIG,
+    REMINDER_LAST_RUN_AT_KEY,
+    apply_reminder_config_to_settings,
+    reminder_config_from_settings,
+    send_pending_assignment_deadline_reminders,
 )
 from app.core.security import get_current_staff
 from app.database import get_db
@@ -42,6 +50,29 @@ router = APIRouter(
 )
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+DEFAULT_INSTANCE_NAME = "GrowQR Instance"
+
+
+def _ensure_instance_config(db: Session, tenant_id: int) -> models.InstanceConfig:
+    config = (
+        db.query(models.InstanceConfig)
+        .filter(models.InstanceConfig.tenant_id == tenant_id)
+        .order_by(models.InstanceConfig.id.asc())
+        .first()
+    )
+    if config:
+        return config
+
+    config = models.InstanceConfig(
+        tenant_id=tenant_id,
+        name=DEFAULT_INSTANCE_NAME,
+        branding={},
+        settings={},
+    )
+    db.add(config)
+    db.commit()
+    db.refresh(config)
+    return config
 
 
 @router.get("/cohorts")
@@ -1545,3 +1576,79 @@ def get_university_overview(
             for activity in recent_activity
         ],
     }
+
+
+@router.get("/reminders/config")
+def get_reminder_config(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_staff),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    config = _ensure_instance_config(db, tenant_id)
+    reminder_config = reminder_config_from_settings(config.settings)
+    return {
+        "enabled": bool(reminder_config["enabled"]),
+        "interval_minutes": int(reminder_config["interval_minutes"]),
+        "due_soon_window_hours": int(reminder_config["due_soon_window_hours"]),
+        "last_run_at": reminder_config.get("last_run_at"),
+    }
+
+
+@router.put("/reminders/config")
+def update_reminder_config(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_staff),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    config = _ensure_instance_config(db, tenant_id)
+
+    current = reminder_config_from_settings(config.settings)
+    merged_payload = {
+        "enabled": payload.get("enabled", current["enabled"]),
+        "interval_minutes": payload.get("interval_minutes", current["interval_minutes"]),
+        "due_soon_window_hours": payload.get("due_soon_window_hours", current["due_soon_window_hours"]),
+        "last_run_at": current.get("last_run_at"),
+    }
+
+    config.settings = apply_reminder_config_to_settings(config.settings, merged_payload)
+    db.add(config)
+    db.commit()
+    db.refresh(config)
+
+    reminder_config = reminder_config_from_settings(config.settings)
+    return {
+        "success": True,
+        "enabled": bool(reminder_config["enabled"]),
+        "interval_minutes": int(reminder_config["interval_minutes"]),
+        "due_soon_window_hours": int(reminder_config["due_soon_window_hours"]),
+        "last_run_at": reminder_config.get("last_run_at"),
+    }
+
+
+@router.post("/reminders/pending")
+def send_pending_deadline_reminders(
+    due_soon_window_hours: int | None = Query(None, ge=1, le=168),
+    dry_run: bool = Query(False),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_staff),
+):
+    tenant_id = _tenant_id_from_user(current_user)
+    config = _ensure_instance_config(db, tenant_id)
+    reminder_config = reminder_config_from_settings(config.settings)
+    effective_window_hours = int(due_soon_window_hours or reminder_config.get("due_soon_window_hours") or DEFAULT_REMINDER_CONFIG["due_soon_window_hours"])
+    summary = send_pending_assignment_deadline_reminders(
+        db,
+        tenant_id=tenant_id,
+        due_soon_window_hours=effective_window_hours,
+        dry_run=dry_run,
+        actor_user_id=int(current_user.id),
+        commit=False,
+    )
+    if not dry_run:
+        current_settings = dict(config.settings or {})
+        current_settings[REMINDER_LAST_RUN_AT_KEY] = datetime.utcnow().isoformat()
+        config.settings = current_settings
+        db.add(config)
+        db.commit()
+    return summary

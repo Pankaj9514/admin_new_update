@@ -11,6 +11,7 @@ services:
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY is required}
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - BACKEND_PUBLIC_URL=${BACKEND_PUBLIC_URL:-http://localhost:8000}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
       - AUTO_SCHEMA_BOOTSTRAP=${AUTO_SCHEMA_BOOTSTRAP:-false}
       - ENABLE_ADMIN_RESET_ENDPOINT=${ENABLE_ADMIN_RESET_ENDPOINT:-false}

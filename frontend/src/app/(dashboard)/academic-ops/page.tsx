@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Loader2, RefreshCw, ThumbsDown, ThumbsUp, University } from "lucide-react";
 import {
@@ -27,7 +28,10 @@ import {
   fetchUniversityCohortMemberships,
   fetchUniversityCohorts,
   fetchUniversityOverview,
+  fetchUniversityReminderConfig,
   fetchUsers,
+  runUniversityPendingReminders,
+  updateUniversityReminderConfig,
   upsertUniversityAssessmentAssignmentActivity,
   upsertUniversityAssessmentTeacherReview,
   upsertUniversityAssignmentActivity,
@@ -42,6 +46,8 @@ import type {
   UniversityCohortMembership,
   UniversityCourseAssignment,
   UniversityOverviewReport,
+  UniversityReminderConfig,
+  UniversityReminderRunSummary,
   UniversityStudentAssessmentActivity,
   UniversityStudentCourseActivity,
   UniversityTeacherAssessmentReview,
@@ -55,6 +61,13 @@ const EMPTY_OVERVIEW: UniversityOverviewReport = {
   progress: { not_started: 0, in_progress: 0, completed: 0 },
   reviews: { thumbs_up: 0, thumbs_down: 0 },
   recent_activity: [],
+};
+
+const DEFAULT_REMINDER_CONFIG: UniversityReminderConfig = {
+  enabled: false,
+  interval_minutes: 60,
+  due_soon_window_hours: 24,
+  last_run_at: null,
 };
 
 const PROGRESS_OPTIONS = [
@@ -73,6 +86,16 @@ type ActivityDraft = {
   progressPercent: number;
 };
 
+type WorkspaceSection = "overview" | "setup" | "course" | "assessment" | "automation";
+
+const WORKSPACE_SECTIONS: Array<{ key: WorkspaceSection; label: string; description: string }> = [
+  { key: "overview", label: "Overview", description: "Snapshot, pulse, and recent operations." },
+  { key: "setup", label: "Setup", description: "Cohorts, memberships, and bulk enrollment." },
+  { key: "course", label: "Course", description: "Course assignment, progress, and reviews." },
+  { key: "assessment", label: "Assessment", description: "Assessment assignment, tracking, and reviews." },
+  { key: "automation", label: "Automation", description: "Deadline reminders and notification controls." },
+];
+
 const BULK_ENROLL_CSV_TEMPLATE = [
   "email,first_name,last_name,phone",
   "student1.cse.s6a@testuniversity.edu,Aarav,Sharma,+919000000001",
@@ -89,6 +112,7 @@ export default function AcademicOpsPage() {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSection>("overview");
   const [opsView, setOpsView] = useState<"course" | "assessment">("course");
   const [saving, setSaving] = useState(false);
   const [savingActivityForStudent, setSavingActivityForStudent] = useState<number | null>(null);
@@ -97,6 +121,10 @@ export default function AcademicOpsPage() {
   const [submittingAssessmentReview, setSubmittingAssessmentReview] = useState(false);
 
   const [overview, setOverview] = useState<UniversityOverviewReport>(EMPTY_OVERVIEW);
+  const [reminderConfig, setReminderConfig] = useState<UniversityReminderConfig>(DEFAULT_REMINDER_CONFIG);
+  const [savingReminderConfig, setSavingReminderConfig] = useState(false);
+  const [runningReminders, setRunningReminders] = useState<"dry_run" | "live" | null>(null);
+  const [lastReminderSummary, setLastReminderSummary] = useState<UniversityReminderRunSummary | null>(null);
   const [cohorts, setCohorts] = useState<UniversityCohort[]>([]);
   const [assignments, setAssignments] = useState<UniversityCourseAssignment[]>([]);
   const [assessmentAssignments, setAssessmentAssignments] = useState<UniversityAssessmentAssignment[]>([]);
@@ -315,6 +343,7 @@ export default function AcademicOpsPage() {
   const loadAll = useCallback(async () => {
     const [
       nextOverview,
+      nextReminderConfig,
       nextCohorts,
       nextAssignments,
       nextAssessmentAssignments,
@@ -323,6 +352,7 @@ export default function AcademicOpsPage() {
       usersResponse,
     ] = await Promise.all([
       fetchUniversityOverview({ limit: 25 }),
+      fetchUniversityReminderConfig(),
       fetchUniversityCohorts(),
       fetchUniversityAssignments(),
       fetchUniversityAssessmentAssignments(),
@@ -331,6 +361,7 @@ export default function AcademicOpsPage() {
       fetchUsers({ page: 1, page_size: 500 }),
     ]);
     setOverview(nextOverview);
+    setReminderConfig(nextReminderConfig);
     setCohorts(nextCohorts);
     setAssignments(nextAssignments);
     setAssessmentAssignments(nextAssessmentAssignments);
@@ -411,6 +442,70 @@ export default function AcademicOpsPage() {
       });
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const handleWorkspaceSectionChange = (section: WorkspaceSection) => {
+    setWorkspaceSection(section);
+    if (section === "course") setOpsView("course");
+    if (section === "assessment") setOpsView("assessment");
+  };
+
+  const handleReminderConfigSave = async () => {
+    setSavingReminderConfig(true);
+    try {
+      const response = await updateUniversityReminderConfig({
+        enabled: Boolean(reminderConfig.enabled),
+        interval_minutes: Math.max(15, Number(reminderConfig.interval_minutes || 60)),
+        due_soon_window_hours: Math.max(1, Number(reminderConfig.due_soon_window_hours || 24)),
+      });
+      setReminderConfig({
+        enabled: Boolean(response.enabled),
+        interval_minutes: Number(response.interval_minutes || 60),
+        due_soon_window_hours: Number(response.due_soon_window_hours || 24),
+        last_run_at: response.last_run_at ?? null,
+      });
+      toast({
+        title: "Reminder settings saved",
+        description: "Deadline reminder automation preferences are updated.",
+      });
+    } catch (error) {
+      toast({
+        title: "Reminder settings failed",
+        description: error instanceof Error ? error.message : "Could not save reminder settings.",
+        variant: "destructive",
+      });
+    } finally {
+      setSavingReminderConfig(false);
+    }
+  };
+
+  const handleRunReminders = async (dryRun: boolean) => {
+    setRunningReminders(dryRun ? "dry_run" : "live");
+    try {
+      const summary = await runUniversityPendingReminders({
+        dry_run: dryRun,
+        due_soon_window_hours: Number(reminderConfig.due_soon_window_hours || 24),
+      });
+      setLastReminderSummary(summary);
+      if (!dryRun) {
+        const latestConfig = await fetchUniversityReminderConfig();
+        setReminderConfig(latestConfig);
+      }
+      toast({
+        title: dryRun ? "Dry run completed" : "Reminders sent",
+        description: `${summary.total_sent} notifications processed (${summary.total_failed} failed).`,
+      });
+      const nextOverview = await fetchUniversityOverview({ limit: 25 });
+      setOverview(nextOverview);
+    } catch (error) {
+      toast({
+        title: "Reminder run failed",
+        description: error instanceof Error ? error.message : "Could not run deadline reminders.",
+        variant: "destructive",
+      });
+    } finally {
+      setRunningReminders(null);
     }
   };
 
@@ -729,13 +824,22 @@ export default function AcademicOpsPage() {
   };
 
   const isCourseMode = opsView === "course";
-  const modeTitle = isCourseMode ? "Course Control Room" : "Assessment Command Center";
   const modeDescription = isCourseMode
     ? "Assign courses, monitor progression, and capture faculty feedback."
     : "Assign assessments, monitor completion, and capture faculty evaluations.";
   const modeAssignmentsCount = isCourseMode
     ? overview.summary.assignments
     : overview.summary.assessment_assignments || 0;
+  const activeSection =
+    WORKSPACE_SECTIONS.find((section) => section.key === workspaceSection) || WORKSPACE_SECTIONS[0];
+  const showLeftColumn = workspaceSection === "setup" || workspaceSection === "course" || workspaceSection === "assessment";
+  const showFoundationSetup = workspaceSection === "setup";
+  const showOperationsStudio = workspaceSection === "course" || workspaceSection === "assessment";
+  const showLivePulse = workspaceSection === "overview" || workspaceSection === "course" || workspaceSection === "assessment";
+  const showReminderControls = workspaceSection === "overview" || workspaceSection === "automation";
+  const showRecentActivity = workspaceSection === "overview" || workspaceSection === "setup" || workspaceSection === "automation";
+  const openPageHref = workspaceSection === "assessment" ? "/assessments" : "/courses";
+  const openPageLabel = workspaceSection === "assessment" ? "Assessment" : "Course";
   const recentActivity = overview.recent_activity.slice(0, 12);
 
   if (loading) {
@@ -771,30 +875,36 @@ export default function AcademicOpsPage() {
                 {refreshing ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
                 Sync
               </Button>
-              <Link href={isCourseMode ? "/courses" : "/assessments"}>
-                <Button variant="outline" className="border-slate-300 bg-transparent text-slate-800 hover:bg-white/80">
-                  Open {isCourseMode ? "Course" : "Assessment"} Page
-                </Button>
-              </Link>
+              {(workspaceSection === "overview" || workspaceSection === "course" || workspaceSection === "assessment") && (
+                <Link href={openPageHref}>
+                  <Button variant="outline" className="border-slate-300 bg-transparent text-slate-800 hover:bg-white/80">
+                    Open {openPageLabel} Page
+                  </Button>
+                </Link>
+              )}
             </div>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-[#e7c1b0] bg-[#f5d9cb]/70 p-1.5 w-fit">
-            <Button
-              variant={isCourseMode ? "default" : "ghost"}
-              onClick={() => setOpsView("course")}
-              className={isCourseMode ? "bg-orange-500 hover:bg-orange-500 text-white" : "text-slate-700 hover:bg-white/80"}
-            >
-              Course
-            </Button>
-            <Button
-              variant={!isCourseMode ? "default" : "ghost"}
-              onClick={() => setOpsView("assessment")}
-              className={!isCourseMode ? "bg-orange-500 hover:bg-orange-500 text-white" : "text-slate-700 hover:bg-white/80"}
-            >
-              Assessment
-            </Button>
-            <div className="ml-2 rounded-lg bg-white/70 px-3 py-1 text-xs text-slate-700">{modeTitle}</div>
+          <div className="mt-5 space-y-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#e7c1b0] bg-[#f5d9cb]/70 p-1.5 w-fit">
+              {WORKSPACE_SECTIONS.map((section) => (
+                <Button
+                  key={section.key}
+                  variant={workspaceSection === section.key ? "default" : "ghost"}
+                  onClick={() => handleWorkspaceSectionChange(section.key)}
+                  className={
+                    workspaceSection === section.key
+                      ? "bg-orange-500 hover:bg-orange-500 text-white"
+                      : "text-slate-700 hover:bg-white/80"
+                  }
+                >
+                  {section.label}
+                </Button>
+              ))}
+            </div>
+            <div className="inline-flex rounded-lg bg-white/70 px-3 py-1 text-xs text-slate-700">
+              {activeSection.description}
+            </div>
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -823,7 +933,9 @@ export default function AcademicOpsPage() {
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-12">
+        {showLeftColumn && (
         <div className="space-y-6 xl:col-span-8">
+          {showFoundationSetup && (
           <Card className="border-border shadow-sm">
             <CardHeader>
               <CardTitle>Foundation Setup</CardTitle>
@@ -1012,7 +1124,10 @@ export default function AcademicOpsPage() {
               </div>
             </CardContent>
           </Card>
+          )}
 
+          {showOperationsStudio && (
+          <div className="space-y-6">
           <Card className="border-border shadow-sm">
             <CardHeader>
               <CardTitle>{isCourseMode ? "Assignment Studio: Course" : "Assignment Studio: Assessment"}</CardTitle>
@@ -1355,7 +1470,6 @@ export default function AcademicOpsPage() {
                 )}
               </CardContent>
             </Card>
-
             <Card className="border-border shadow-sm">
               <CardHeader>
                 <CardTitle>{isCourseMode ? "Teacher Review Board" : "Assessment Review Board"}</CardTitle>
@@ -1472,9 +1586,13 @@ export default function AcademicOpsPage() {
               </CardContent>
             </Card>
           </div>
-        </div>
+          </div>
+          )}
+          </div>
+        )}
 
-        <div className="space-y-6 xl:col-span-4">
+        <div className={`space-y-6 ${showLeftColumn ? "xl:col-span-4" : "xl:col-span-12"}`}>
+          {showLivePulse && (
           <Card className="border-orange-100 bg-gradient-to-br from-orange-50 to-white shadow-sm">
             <CardHeader>
               <CardTitle>Live Pulse</CardTitle>
@@ -1511,7 +1629,108 @@ export default function AcademicOpsPage() {
               </div>
             </CardContent>
           </Card>
+          )}
 
+          {showReminderControls && (
+          <Card className="border-border shadow-sm">
+            <CardHeader>
+              <CardTitle>Deadline Reminder Controls</CardTitle>
+              <CardDescription>
+                Teacher/Admin can enable reminders and run manual sends for pending course or assessment deadlines.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+                <div>
+                  <p className="text-sm font-medium">Enable automatic reminders</p>
+                  <p className="text-xs text-muted-foreground">Send due-soon and overdue notifications for pending work.</p>
+                </div>
+                <Switch
+                  checked={Boolean(reminderConfig.enabled)}
+                  onCheckedChange={(checked) => setReminderConfig((prev) => ({ ...prev, enabled: checked }))}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>Interval (minutes)</Label>
+                  <Input
+                    type="number"
+                    min={15}
+                    max={1440}
+                    value={reminderConfig.interval_minutes}
+                    onChange={(event) =>
+                      setReminderConfig((prev) => ({
+                        ...prev,
+                        interval_minutes: Math.max(15, Number(event.target.value || 15)),
+                      }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Due-soon window (hours)</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={168}
+                    value={reminderConfig.due_soon_window_hours}
+                    onChange={(event) =>
+                      setReminderConfig((prev) => ({
+                        ...prev,
+                        due_soon_window_hours: Math.max(1, Number(event.target.value || 1)),
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+                Last auto/manual run:{" "}
+                <span className="font-medium text-foreground">
+                  {reminderConfig.last_run_at ? new Date(reminderConfig.last_run_at).toLocaleString() : "Never"}
+                </span>
+              </div>
+
+              {lastReminderSummary && (
+                <div className="rounded-md border border-border p-3 text-xs space-y-1 bg-muted/30">
+                  <p>
+                    <span className="font-medium">Last result:</span> sent {lastReminderSummary.total_sent}, failed{" "}
+                    {lastReminderSummary.total_failed}
+                  </p>
+                  <p className="text-muted-foreground">
+                    Course checked {lastReminderSummary.course.checked}, Assessment checked {lastReminderSummary.assessment.checked}
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2">
+                <Button onClick={handleReminderConfigSave} disabled={savingReminderConfig} variant="outline">
+                  {savingReminderConfig ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  Save Reminder Settings
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => handleRunReminders(true)}
+                    disabled={runningReminders !== null}
+                  >
+                    {runningReminders === "dry_run" ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                    Dry Run
+                  </Button>
+                  <Button
+                    onClick={() => handleRunReminders(false)}
+                    disabled={runningReminders !== null}
+                  >
+                    {runningReminders === "live" ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                    Send Now
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          )}
+
+          {showRecentActivity && (
           <Card className="border-border shadow-sm">
             <CardHeader>
               <CardTitle>Recent University Activity</CardTitle>
@@ -1536,6 +1755,7 @@ export default function AcademicOpsPage() {
               </div>
             </CardContent>
           </Card>
+          )}
         </div>
       </div>
     </div>

@@ -20,6 +20,17 @@ from fastapi_cache import FastAPICache
 router = APIRouter(prefix="/api/resumes", tags=["jobs"], dependencies=[Depends(get_current_admin)])
 
 
+def _has_internal_email_service() -> bool:
+    if bool(settings.RESEND_API_KEY):
+        return True
+    return bool(
+        settings.SMTP_HOST
+        and settings.SMTP_PORT
+        and settings.SMTP_USER
+        and settings.SMTP_PASSWORD
+    )
+
+
 @router.post('/bulk-upload')
 async def bulk_resume_upload(
     background_tasks: BackgroundTasks,
@@ -131,6 +142,18 @@ async def bulk_resume_upload(
             f"Your profile has been added. Use the link below to access your dashboard:\n\n{login_url}\n\n"
             f"Email: {email}"
         )
+        internal_email_available = _has_internal_email_service()
+        if internal_email_available:
+            background_tasks.add_task(
+                send_email,
+                email,
+                subject,
+                body,
+                display_name,
+                login_url,
+                "Access Dashboard",
+                tenant_id,
+            )
         if clerk_is_configured():
             background_tasks.add_task(
                 send_clerk_invitation,
@@ -141,16 +164,22 @@ async def bulk_resume_upload(
                     "candidate_id": candidate_id,
                 },
                 settings.CLERK_REDIRECT_URL,
-                {
-                    "subject": subject,
-                    "body": body,
-                    "name": display_name,
-                    "cta_url": login_url,
-                    "cta_label": "Access Dashboard",
-                },
+                None,
+                tenant_id,
+                not internal_email_available,
             )
-        else:
-            background_tasks.add_task(send_email, email, subject, body, display_name, login_url, "Access Dashboard")
+        elif not internal_email_available:
+            # Ensure visibility in logs when no email provider is configured.
+            background_tasks.add_task(
+                send_email,
+                email,
+                subject,
+                body,
+                display_name,
+                login_url,
+                "Access Dashboard",
+                tenant_id,
+            )
 
     for file in files:
         filename = file.filename or "upload"

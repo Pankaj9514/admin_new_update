@@ -47,6 +47,17 @@ def _normalize_email(raw_email: str | None) -> str:
     return str(raw_email or "").strip().lower()
 
 
+def _has_internal_email_service() -> bool:
+    if bool(settings.RESEND_API_KEY):
+        return True
+    return bool(
+        settings.SMTP_HOST
+        and settings.SMTP_PORT
+        and settings.SMTP_USER
+        and settings.SMTP_PASSWORD
+    )
+
+
 def _to_auth_user_payload(user: models.User) -> Dict[str, Any]:
     normalized_user_type = str(user.user_type or "").strip().lower()
     public_user_type = STUDENT_USER_TYPE if normalized_user_type in {STUDENT_USER_TYPE, LEGACY_STUDENT_USER_TYPE} else normalized_user_type
@@ -117,25 +128,30 @@ def _queue_magic_email(
     body: str,
     cta_url: str,
     source: str,
+    tenant_id: int | None,
 ) -> str:
-    email_provider = "internal_email"
+    internal_email_available = _has_internal_email_service()
+    if internal_email_available:
+        background_tasks.add_task(send_email, email, subject, body, display_name, cta_url, "Access Dashboard", tenant_id)
+
+    email_provider = "internal_email" if internal_email_available else "none"
     if clerk_is_configured():
-        email_provider = "clerk"
+        # If internal email is available, Clerk stays as identity/record layer only (notify=false).
+        # If internal email is unavailable, Clerk should send the actual invite email (notify=true).
+        notify_via_clerk = not internal_email_available
+        email_provider = "clerk_and_internal_email" if internal_email_available else "clerk"
         background_tasks.add_task(
             send_clerk_invitation,
             email,
             {"source": source, "invited": True},
             settings.CLERK_REDIRECT_URL,
-            {
-                "subject": subject,
-                "body": body,
-                "name": display_name,
-                "cta_url": cta_url,
-                "cta_label": "Access Dashboard",
-            },
+            None,
+            tenant_id,
+            notify_via_clerk,
         )
-    else:
-        background_tasks.add_task(send_email, email, subject, body, display_name, cta_url, "Access Dashboard")
+    elif not internal_email_available:
+        # No provider available; keep behavior explicit for diagnostics.
+        background_tasks.add_task(send_email, email, subject, body, display_name, cta_url, "Access Dashboard", tenant_id)
     return email_provider
 
 
@@ -319,6 +335,7 @@ def generate_magic_link(
         body=body,
         cta_url=login_url,
         source="magic_link_login",
+        tenant_id=int(user.tenant_id) if user.tenant_id is not None else None,
     )
 
     response: Dict[str, Any] = {
@@ -379,7 +396,16 @@ def forgot_password(
         f"Hello {display_name},\n\nUse the link below to reset your password:\n\n{reset_url}\n\n"
         "This link expires in 30 minutes."
     )
-    background_tasks.add_task(send_email, user.email, subject, body, display_name, reset_url, "Reset Password")
+    background_tasks.add_task(
+        send_email,
+        user.email,
+        subject,
+        body,
+        display_name,
+        reset_url,
+        "Reset Password",
+        int(user.tenant_id) if user.tenant_id is not None else None,
+    )
 
     response: Dict[str, Any] = {
         "success": True,
@@ -466,7 +492,16 @@ def resend_verification(
         f"Hello {display_name},\n\nUse the link below to verify your email and continue:\n\n{verify_url}\n\n"
         "This link expires in 24 hours."
     )
-    background_tasks.add_task(send_email, user.email, subject, body, display_name, verify_url, "Verify Email")
+    background_tasks.add_task(
+        send_email,
+        user.email,
+        subject,
+        body,
+        display_name,
+        verify_url,
+        "Verify Email",
+        int(user.tenant_id) if user.tenant_id is not None else None,
+    )
 
     response: Dict[str, Any] = {
         "success": True,
@@ -595,6 +630,7 @@ def generate_token_for_user(
         body=body,
         cta_url=login_url,
         source="admin_generated_magic_link",
+        tenant_id=int(user.tenant_id) if user.tenant_id is not None else None,
     )
 
     _clear_cache()

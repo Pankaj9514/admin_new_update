@@ -14,7 +14,9 @@ def send_clerk_invitation(
     email: str,
     public_metadata: Optional[Dict[str, Any]] = None,
     redirect_url: Optional[str] = None,
-    fallback_email: Optional[Dict[str, str]] = None,
+    fallback_email: Optional[Dict[str, Any]] = None,
+    tenant_id: Optional[int] = None,
+    notify: bool = True,
 ) -> Dict[str, Any]:
     """Send a Clerk invitation email to candidate/user."""
     if not settings.CLERK_SECRET_KEY:
@@ -28,7 +30,7 @@ def send_clerk_invitation(
         "email_address": email,
         "redirect_url": redirect_url or settings.CLERK_REDIRECT_URL,
         "ignore_existing": True,
-        "notify": True,
+        "notify": bool(notify),
     }
     if public_metadata:
         payload["public_metadata"] = public_metadata
@@ -65,6 +67,7 @@ def send_clerk_invitation(
                 name=fallback_email.get("name", ""),
                 cta_url=fallback_email.get("cta_url", ""),
                 cta_label=fallback_email.get("cta_label", "Access Dashboard"),
+                tenant_id=tenant_id,
             )
         return {
             "success": False,
@@ -81,6 +84,7 @@ def send_clerk_invitation(
                 name=fallback_email.get("name", ""),
                 cta_url=fallback_email.get("cta_url", ""),
                 cta_label=fallback_email.get("cta_label", "Access Dashboard"),
+                tenant_id=tenant_id,
             )
         return {
             "success": False,

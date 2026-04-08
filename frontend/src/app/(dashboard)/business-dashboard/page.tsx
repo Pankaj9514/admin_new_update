@@ -31,8 +31,11 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  ScatterChart,
+  Scatter,
   XAxis,
   YAxis,
+  ZAxis,
   CartesianGrid,
   Tooltip,
   LineChart,
@@ -58,6 +61,27 @@ interface ResumeUploadStats {
   }[];
   uploadsByDay: { name: string; uploads: number; success: number }[];
   candidatesCreated: number;
+  studentCohortBubbleData: Array<{
+    id: number;
+    label: string;
+    students: number;
+    assignmentLoad: number;
+    x: number;
+    y: number;
+    z: number;
+    color?: string;
+  }>;
+  studentCourseBubbleData: Array<{
+    id: number;
+    label: string;
+    students: number;
+    cohorts: number;
+    completionRate?: number;
+    x: number;
+    y: number;
+    z: number;
+    color?: string;
+  }>;
 }
 
 const COLORS = {
@@ -66,10 +90,29 @@ const COLORS = {
   failed: 'hsl(var(--destructive))',
 };
 
+const BUBBLE_COLORS = ['#0EA5E9', '#10B981', '#6366F1', '#F59E0B', '#14B8A6', '#A855F7', '#22C55E', '#F97316'];
+
+const DEMO_CLASS_BUBBLES = [
+  { id: -1, label: 'CSE-BTECH-S6-A', students: 42, assignmentLoad: 12, x: 12, y: 42, z: 68, color: '#0EA5E9' },
+  { id: -2, label: 'ECE-BTECH-S4-B', students: 35, assignmentLoad: 9, x: 9, y: 35, z: 55, color: '#10B981' },
+  { id: -3, label: 'MBA-SEM2-A', students: 28, assignmentLoad: 7, x: 7, y: 28, z: 46, color: '#6366F1' },
+  { id: -4, label: 'BBA-SEM1-C', students: 31, assignmentLoad: 6, x: 6, y: 31, z: 49, color: '#F59E0B' },
+];
+
+const DEMO_COURSE_BUBBLES = [
+  { id: -11, label: 'SQL Learning Guide Course', students: 64, cohorts: 5, completionRate: 64.1, x: 5, y: 64, z: 105, color: '#0EA5E9' },
+  { id: -12, label: 'Python Fundamentals', students: 72, cohorts: 6, completionRate: 66.7, x: 6, y: 72, z: 120, color: '#10B981' },
+  { id: -13, label: 'Business Communication', students: 39, cohorts: 4, completionRate: 64.1, x: 4, y: 39, z: 72, color: '#6366F1' },
+  { id: -14, label: 'Machine Learning Basics', students: 33, cohorts: 3, completionRate: 54.5, x: 3, y: 33, z: 59, color: '#F59E0B' },
+];
+
 export default function BusinessDashboardPage() {
+  const allowDashboardDemoData =
+    process.env.NEXT_PUBLIC_DASHBOARD_DEMO_DATA === "true" || process.env.NODE_ENV !== "production";
   const [stats, setStats] = useState<ResumeUploadStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [bubbleView, setBubbleView] = useState<'class' | 'course'>('class');
   const { toast } = useToast();
 
   const fetchStats = async (showRefresh = false) => {
@@ -86,6 +129,27 @@ export default function BusinessDashboardPage() {
         recentUploads: [],
         uploadsByDay: data.usersByDay.map(d => ({ name: d.name, uploads: d.value, success: Math.floor(d.value * 0.8) })),
         candidatesCreated: data.totalUsers,
+        studentCohortBubbleData: (data.studentCohortBubbleData || []).map((point, index) => ({
+          id: point.id,
+          label: point.label,
+          students: Number(point.students || 0),
+          assignmentLoad: Number(point.assignmentLoad || 0),
+          x: Number(point.x || 0),
+          y: Number(point.y || 0),
+          z: Number(point.z || 8),
+          color: BUBBLE_COLORS[index % BUBBLE_COLORS.length],
+        })),
+        studentCourseBubbleData: (data.studentCourseBubbleData || []).map((point, index) => ({
+          id: point.id,
+          label: point.label,
+          students: Number(point.students || 0),
+          cohorts: Number(point.cohorts || 0),
+          completionRate: Number(point.completionRate || 0),
+          x: Number(point.x || 0),
+          y: Number(point.y || 0),
+          z: Number(point.z || 8),
+          color: BUBBLE_COLORS[index % BUBBLE_COLORS.length],
+        })),
       });
     } catch (error) {
       console.error('Error fetching stats:', error);
@@ -98,6 +162,8 @@ export default function BusinessDashboardPage() {
         recentUploads: [],
         uploadsByDay: [],
         candidatesCreated: 0,
+        studentCohortBubbleData: [],
+        studentCourseBubbleData: [],
       });
     } finally {
       setLoading(false);
@@ -135,6 +201,47 @@ export default function BusinessDashboardPage() {
     { name: 'Duplicate', value: stats.duplicateCount, color: COLORS.duplicate },
     { name: 'Failed', value: stats.failedCount, color: COLORS.failed },
   ].filter(d => d.value > 0) : [];
+
+  const minimumBubblePoints = 6;
+  const classBubbles = (stats?.studentCohortBubbleData || []).filter((point) => Number(point.students || point.y || 0) > 0);
+  const courseBubbles = (stats?.studentCourseBubbleData || []).filter((point) => Number(point.students || point.y || 0) > 0);
+  const usingDemoBubbles = allowDashboardDemoData && (
+    bubbleView === 'class' ? classBubbles.length < minimumBubblePoints : courseBubbles.length < minimumBubblePoints
+  );
+  const activeBubbles = bubbleView === 'class'
+    ? [
+        ...classBubbles,
+        ...(allowDashboardDemoData
+          ? DEMO_CLASS_BUBBLES.slice(0, Math.max(0, minimumBubblePoints - classBubbles.length))
+          : []),
+      ]
+    : [
+        ...courseBubbles,
+        ...(allowDashboardDemoData
+          ? DEMO_COURSE_BUBBLES.slice(0, Math.max(0, minimumBubblePoints - courseBubbles.length))
+          : []),
+      ];
+  const topBubble = activeBubbles.reduce<(typeof activeBubbles)[number] | null>(
+    (best, point) => (!best || point.y > best.y ? point : best),
+    null
+  );
+
+  const bubbleTooltip = ({ active, payload }: any) => {
+    if (!active || !payload || payload.length === 0) return null;
+    const point = payload[0]?.payload;
+    if (!point) return null;
+    return (
+      <div className="rounded-lg border border-border bg-card px-3 py-2 shadow-md min-w-[180px]">
+        <p className="text-sm font-semibold text-foreground">{point.label}</p>
+        <p className="text-xs text-muted-foreground mt-1">Students: <span className="font-semibold text-foreground">{point.y}</span></p>
+        <p className="text-xs text-muted-foreground">
+          {bubbleView === 'class'
+            ? <>Assignment load: <span className="font-semibold text-foreground">{point.x}</span></>
+            : <>Cohorts: <span className="font-semibold text-foreground">{point.x}</span></>}
+        </p>
+      </div>
+    );
+  };
 
   if (loading) {
     return (
@@ -325,6 +432,73 @@ export default function BusinessDashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card className="shadow-soft border-border">
+        <CardHeader className="border-b border-border">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-primary" />
+                Student Source Bubble Map
+              </CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">
+                Bubble dots showing where students are coming from (class/cohort or course-wise).
+              </p>
+              {usingDemoBubbles && (
+                <p className="text-[11px] text-amber-600 mt-1">
+                  Demo bubble data is being shown because live points are empty.
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant={bubbleView === 'class' ? 'default' : 'outline'} onClick={() => setBubbleView('class')}>
+                By Class
+              </Button>
+              <Button size="sm" variant={bubbleView === 'course' ? 'default' : 'outline'} onClick={() => setBubbleView('course')}>
+                By Course
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs text-muted-foreground">Top Source</p>
+              <p className="text-sm font-semibold mt-1 truncate">{topBubble?.label || 'No data'}</p>
+            </div>
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs text-muted-foreground">Students</p>
+              <p className="text-sm font-semibold mt-1">{topBubble?.y || 0}</p>
+            </div>
+            <div className="rounded-lg border border-border p-3">
+              <p className="text-xs text-muted-foreground">Points</p>
+              <p className="text-sm font-semibold mt-1">{activeBubbles.length}</p>
+            </div>
+          </div>
+          <div className="h-[320px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <ScatterChart margin={{ top: 16, right: 24, left: 8, bottom: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis type="number" dataKey="x" allowDecimals={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
+                <YAxis type="number" dataKey="y" allowDecimals={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
+                <ZAxis type="number" dataKey="z" range={[80, 380]} />
+                <Tooltip content={bubbleTooltip} cursor={{ strokeDasharray: '3 3' }} />
+                <Scatter data={activeBubbles}>
+                  {activeBubbles.map((point, index) => (
+                    <Cell
+                      key={`business-bubble-${point.id}-${index}`}
+                      fill={point.color || BUBBLE_COLORS[index % BUBBLE_COLORS.length]}
+                      fillOpacity={0.75}
+                      stroke="hsl(var(--background))"
+                      strokeWidth={1.5}
+                    />
+                  ))}
+                </Scatter>
+              </ScatterChart>
+            </ResponsiveContainer>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Bulk Resume Upload Section */}
       <BulkResumeUpload onComplete={handleUploadComplete} />

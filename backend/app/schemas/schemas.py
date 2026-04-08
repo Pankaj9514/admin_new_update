@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import List, Optional, Any, Dict
 
 class LoginRequest(BaseModel):
@@ -16,9 +16,7 @@ class UserBase(BaseModel):
 class UserOut(UserBase):
     id: int
     created_at: Any
-    
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class UserCreate(UserBase):
     password: Optional[str] = None
@@ -118,9 +116,7 @@ class CourseOut(CourseBase):
     created_at: Any
     updated_at: Any
     published_at: Optional[Any] = None
-
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class AssessmentBase(BaseModel):
@@ -164,9 +160,7 @@ class AssessmentOut(AssessmentBase):
     created_at: Any
     updated_at: Any
     published_at: Optional[Any] = None
-
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class CandidateOnboardingUpdate(BaseModel):
@@ -212,9 +206,7 @@ class FinanceRecordOut(FinanceRecordBase):
     record_type: str
     created_at: Any
     updated_at: Any
-
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UniversityCohortBase(BaseModel):

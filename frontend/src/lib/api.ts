@@ -2,9 +2,14 @@ import { User, Category, UseCase, DashboardStats } from "./types";
 
 // API helper with JWT authentication
 // Configure this to point to your FastAPI backend
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:8000/api');
 
 export function getApiBase(): string {
+  if (!API_BASE) {
+    throw new Error('NEXT_PUBLIC_API_URL must be configured in production.');
+  }
   return API_BASE;
 }
 

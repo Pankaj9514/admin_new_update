@@ -102,6 +102,20 @@ alembic upgrade head
 ```
 If you run the backend outside Docker, you must run that migration command manually before testing signup, login, or resume uploads.
 
+If you access the app from another host, LAN IP, or custom domain, update these values in `.env` before building:
+
+```bash
+FRONTEND_URL=http://YOUR_HOST_OR_IP:3000
+BACKEND_PUBLIC_URL=http://YOUR_HOST_OR_IP:8000
+CORS_ORIGINS=http://YOUR_HOST_OR_IP:3000
+NEXT_PUBLIC_API_URL=http://YOUR_HOST_OR_IP:8000/api
+```
+
+After changing those values, rebuild the containers:
+```bash
+docker compose up --build
+```
+
 ### Production Safety Notes
 Before deploying, ensure these environment values are explicitly set:
 

@@ -489,24 +489,6 @@ async def bulk_enroll_students_to_cohort(
                 )
                 continue
 
-            existing_any_tenant = (
-                db.query(models.User)
-                .filter(func.lower(func.coalesce(models.User.email, "")) == email)
-                .first()
-            )
-            if existing_any_tenant and int(existing_any_tenant.tenant_id or 0) != tenant_id:
-                failed_count += 1
-                results.append(
-                    {
-                        "row": row_index,
-                        "email": email,
-                        "user_id": None,
-                        "status": "failed",
-                        "message": "Email already exists in another tenant",
-                    }
-                )
-                continue
-
             fallback_local = re.sub(r"[._-]+", " ", email.split("@")[0]).strip()
             fallback_first_name = (fallback_local.split(" ")[0] if fallback_local else "Student").strip().title()
             fallback_last_name = " ".join(fallback_local.split(" ")[1:]).strip().title() if fallback_local else ""

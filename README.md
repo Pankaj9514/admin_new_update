@@ -71,6 +71,23 @@ Default tester login after seed:
 - Email: `madhavkumar691996@gmail.com`
 - Password: `Admin@12345`
 
+### One-Command Shared Test Users Seed (Localhost)
+Use this to create the same login users on another system for QA/testing:
+
+```bash
+cd backend
+export DATABASE_URL='postgresql://postgres:postgres@localhost:5432/postgrace'
+./scripts/seed_test_users.sh
+```
+
+Seeded users (all password: `Admin@12345`):
+- `madhavkumar691996@gmail.com` (admin)
+- `yogeshjangir7413@gmail.com` (student)
+- `saurabhbalwada2002@gmail.com` (student)
+- `priyaradh79@gmail.com` (student)
+- `pankajsingh30122001@gmail.com` (student)
+- `bibin@growqr.ai` (student)
+
 ### Running with Docker
 If you have Docker installed, you can start the entire stack with a single command:
 ```bash

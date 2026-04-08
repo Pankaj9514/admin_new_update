@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from typing import Any, Dict
 import uuid
+import re
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi_cache import FastAPICache
@@ -118,6 +119,26 @@ def _user_from_magic_token(db: Session, magic_token: models.MagicToken) -> model
     return user_query.first()
 
 
+def _users_by_email(db: Session, email: str):
+    normalized_email = _normalize_email(email)
+    return (
+        db.query(models.User)
+        .filter(func.lower(func.coalesce(models.User.email, "")) == normalized_email)
+        .order_by(models.User.id.desc())
+    )
+
+
+def _latest_user_by_email(db: Session, email: str) -> models.User | None:
+    return _users_by_email(db, email).first()
+
+
+def _find_login_user(db: Session, email: str, password: str) -> models.User | None:
+    for candidate in _users_by_email(db, email).all():
+        if candidate.password_hash and verify_password(password, candidate.password_hash):
+            return candidate
+    return None
+
+
 def _queue_magic_email(
     *,
     background_tasks: BackgroundTasks,
@@ -173,16 +194,74 @@ def _is_student_user(user: models.User | None) -> bool:
     return normalized in {STUDENT_USER_TYPE, LEGACY_STUDENT_USER_TYPE}
 
 
-def _tenant_has_admin(db: Session, tenant_id: int) -> bool:
-    return (
-        db.query(models.User.id)
-        .filter(
-            models.User.tenant_id == tenant_id,
-            func.lower(func.coalesce(models.User.user_type, "")) == "admin",
-        )
-        .first()
-        is not None
+def _tenant_has_admin(db: Session, tenant_id: int, *, exclude_user_id: int | None = None) -> bool:
+    query = db.query(models.User.id).filter(
+        models.User.tenant_id == tenant_id,
+        func.lower(func.coalesce(models.User.user_type, "")) == "admin",
     )
+    if exclude_user_id is not None:
+        query = query.filter(models.User.id != exclude_user_id)
+    return query.first() is not None
+
+
+def _build_unique_tenant_slug(db: Session, seed: str) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", (seed or "").strip().lower()).strip("-")
+    if not base:
+        base = f"tenant-{uuid.uuid4().hex[:8]}"
+    slug = base
+    counter = 1
+    while db.query(models.Tenant.id).filter(models.Tenant.slug == slug).first():
+        slug = f"{base}-{counter}"
+        counter += 1
+    return slug
+
+
+def _create_signup_tenant(db: Session, *, email: str, first_name: str, last_name: str) -> models.Tenant:
+    email_prefix = email.split("@")[0] if email else "tenant"
+    display_name = (f"{first_name} {last_name}").strip() or email_prefix
+    slug_seed = display_name or email_prefix
+    tenant = models.Tenant(
+        name=f"{display_name} Workspace",
+        slug=_build_unique_tenant_slug(db, slug_seed),
+        is_active=True,
+    )
+    db.add(tenant)
+    db.flush()
+    return tenant
+
+
+def _ensure_admin_login_access(db: Session, user: models.User) -> models.User:
+    """
+    Product requirement (demo/admin mode):
+    any authenticated signup/login user should land as admin with full dashboard access.
+    """
+    user = ensure_user_tenant(db, user)
+    normalized_type = str(user.user_type or "").strip().lower()
+    if normalized_type == "admin":
+        if str(user.status or "").strip().lower() != "active":
+            user.status = "active"
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        return user
+
+    tenant_id = int(user.tenant_id)
+    if _tenant_has_admin(db, tenant_id, exclude_user_id=int(user.id)):
+        # Preserve single-admin-per-tenant DB rule by giving this user a dedicated tenant.
+        new_tenant = _create_signup_tenant(
+            db,
+            email=str(user.email or ""),
+            first_name=str(user.first_name or ""),
+            last_name=str(user.last_name or ""),
+        )
+        user.tenant_id = int(new_tenant.id)
+
+    user.user_type = "admin"
+    user.status = "active"
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 @router.post("/login")
@@ -194,20 +273,16 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
         window_seconds=settings.AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS,
     )
     normalized_email = _normalize_email(req.email)
-    user = (
-        db.query(models.User)
-        .filter(func.lower(func.coalesce(models.User.email, "")) == normalized_email)
-        .first()
-    )
-
-    if not user or not verify_password(req.password, user.password_hash):
+    user = _find_login_user(db, normalized_email, req.password)
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    user = ensure_user_tenant(db, user)
+    user = _ensure_admin_login_access(db, user)
+    user = _ensure_admin_login_access(db, user)
     access_token = _issue_access_token(user)
 
     return {
@@ -228,20 +303,33 @@ def signup(req: Dict[str, Any], db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Email and password are required")
     enforce_password_policy(str(password))
 
+    default_tenant = get_or_create_default_tenant(db)
+    tenant_for_signup = default_tenant
+    if _tenant_has_admin(db, int(default_tenant.id)):
+        tenant_for_signup = _create_signup_tenant(
+            db,
+            email=email,
+            first_name=str(first_name or ""),
+            last_name=str(last_name or ""),
+        )
+
     existing = (
         db.query(models.User)
-        .filter(func.lower(func.coalesce(models.User.email, "")) == email)
+        .filter(
+            models.User.tenant_id == int(tenant_for_signup.id),
+            func.lower(func.coalesce(models.User.email, "")) == email,
+        )
         .first()
     )
     if existing:
-        raise HTTPException(status_code=400, detail="Email already registered")
+        raise HTTPException(status_code=400, detail="Email already registered in this instance")
 
-    default_tenant = get_or_create_default_tenant(db)
-
-    user_type = STUDENT_USER_TYPE if _tenant_has_admin(db, int(default_tenant.id)) else "admin"
+    # Requirement: direct signup should always create an admin account
+    # and never depend on existing admin presence in tenant.
+    user_type = "admin"
 
     new_user = models.User(
-        tenant_id=default_tenant.id,
+        tenant_id=tenant_for_signup.id,
         first_name=first_name,
         last_name=last_name,
         email=email,
@@ -283,11 +371,7 @@ def generate_magic_link(
     name_part = email.split("@")[0]
     display_name = name_part.replace(".", " ").replace("_", " ").title()
 
-    user = (
-        db.query(models.User)
-        .filter(func.lower(func.coalesce(models.User.email, "")) == email)
-        .first()
-    )
+    user = _latest_user_by_email(db, email)
     if user:
         user = ensure_user_tenant(db, user)
     else:
@@ -369,11 +453,7 @@ def forgot_password(
     if not email:
         raise HTTPException(status_code=400, detail="Email is required")
 
-    user = (
-        db.query(models.User)
-        .filter(func.lower(func.coalesce(models.User.email, "")) == email)
-        .first()
-    )
+    user = _latest_user_by_email(db, email)
     if not user:
         return {
             "success": True,
@@ -468,11 +548,7 @@ def resend_verification(
     if not email:
         raise HTTPException(status_code=400, detail="Email is required")
 
-    user = (
-        db.query(models.User)
-        .filter(func.lower(func.coalesce(models.User.email, "")) == email)
-        .first()
-    )
+    user = _latest_user_by_email(db, email)
     if not user:
         return {"success": True, "message": "If an account exists, a verification email has been sent."}
 
@@ -569,7 +645,7 @@ def verify_email(token: str, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    user = ensure_user_tenant(db, user)
+    user = _ensure_admin_login_access(db, user)
     access_token = _issue_access_token(user)
 
     db.delete(magic_token)

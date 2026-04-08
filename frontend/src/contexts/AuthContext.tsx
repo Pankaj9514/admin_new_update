@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { adminLogin, userLogin, userSignup, sendWelcomeEmail, AuthUser } from '@/lib/database';
+import { adminLogin, userLogin, userSignup, AuthUser } from '@/lib/database';
 import { getToken, clearAuthSession } from '@/lib/api';
 
 interface AuthContextType {
@@ -76,16 +76,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsAuthenticated(true);
         setUser(response.user);
       }
-
-      // Send welcome email asynchronously
-      setTimeout(async () => {
-        try {
-          await sendWelcomeEmail(email, firstName || 'User', 'email');
-          console.log('Welcome email sent successfully');
-        } catch (error) {
-          console.error('Failed to send welcome email:', error);
-        }
-      }, 0);
 
       return { success: true };
     } catch (error) {

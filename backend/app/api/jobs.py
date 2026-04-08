@@ -5,6 +5,7 @@ import re
 import uuid
 from datetime import datetime, timedelta
 from io import StringIO
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -281,7 +282,10 @@ async def bulk_resume_upload(
 
             existing = (
                 db.query(models.User)
-                .filter(models.User.email == email, models.User.tenant_id == tenant_id)
+                .filter(
+                    models.User.tenant_id == tenant_id,
+                    func.lower(func.coalesce(models.User.email, "")) == email.lower(),
+                )
                 .first()
             )
             if existing:
@@ -323,26 +327,6 @@ async def bulk_resume_upload(
                     "email_sent": True,
                 })
                 add_upload_log(filename=row_filename, status="duplicate", candidate_name=display_name, email=email)
-                continue
-
-            global_existing = db.query(models.User).filter(models.User.email == email).first()
-            if global_existing:
-                error_message = "Email already belongs to another university tenant."
-                results.append({
-                    "filename": row_filename,
-                    "candidate_name": clean_name or None,
-                    "email": email,
-                    "status": "failed",
-                    "error": error_message,
-                    "email_sent": False,
-                })
-                add_upload_log(
-                    filename=row_filename,
-                    status="failed",
-                    candidate_name=clean_name or None,
-                    email=email,
-                    error_message=error_message,
-                )
                 continue
 
             resume_payload = None

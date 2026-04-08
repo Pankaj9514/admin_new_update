@@ -81,8 +81,8 @@ export default function LoginPage() {
       const result = await signup(email, password, firstName, lastName);
       if (result.success) {
         toast({
-          title: 'Account created!',
-          description: 'Welcome to GrowQR. Check your email for a welcome message.',
+          title: 'Signup successful',
+          description: 'Redirecting to dashboard.',
         });
         router.push('/');
       } else {

@@ -82,9 +82,6 @@ const normalizeFeatureFlags = (payload: FeatureApi[] | Record<string, FeatureApi
 };
 
 const getNavSections = (isBusinessUser: boolean, featureFlags: FeatureFlags) => {
-  const roleplayEnabled = featureFlags.platform_roleplay || featureFlags.instance_roleplay;
-  const coursesEnabled = featureFlags.platform_courses || featureFlags.instance_courses;
-  const assessmentsEnabled = featureFlags.platform_assessments || featureFlags.instance_assessments;
   const financeEnabled = featureFlags.finance_payments;
 
   const sections = [
@@ -104,18 +101,16 @@ const getNavSections = (isBusinessUser: boolean, featureFlags: FeatureFlags) => 
     },
     {
       title: 'ROLE PLAY',
-      items: roleplayEnabled
-        ? [
-            { to: '/categories', icon: FolderOpen, label: 'Categories' },
-            { to: '/use-cases', icon: FileText, label: 'Use Cases' },
-          ]
-        : [],
+      items: [
+        { to: '/categories', icon: FolderOpen, label: 'Categories' },
+        { to: '/use-cases', icon: FileText, label: 'Use Cases' },
+      ],
     },
     {
       title: 'UPSKILLING',
       items: [
-        ...(coursesEnabled ? [{ to: '/courses', icon: BookOpen, label: 'Course' }] : []),
-        ...(assessmentsEnabled ? [{ to: '/assessments', icon: ClipboardCheck, label: 'Assessment' }] : []),
+        { to: '/courses', icon: BookOpen, label: 'Course' },
+        { to: '/assessments', icon: ClipboardCheck, label: 'Assessment' },
       ],
     },
     {

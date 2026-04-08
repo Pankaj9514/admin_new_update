@@ -348,7 +348,10 @@ def create_user(
 
     existing = (
         db.query(models.User)
-        .filter(func.lower(func.coalesce(models.User.email, "")) == normalized_email)
+        .filter(
+            models.User.tenant_id == tenant_id,
+            func.lower(func.coalesce(models.User.email, "")) == normalized_email,
+        )
         .first()
     )
     if existing:
@@ -396,6 +399,7 @@ def update_user(
         existing = (
             db.query(models.User)
             .filter(
+                models.User.tenant_id == tenant_id,
                 func.lower(func.coalesce(models.User.email, "")) == normalized_email,
                 models.User.id != db_user.id,
             )

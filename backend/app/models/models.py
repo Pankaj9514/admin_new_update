@@ -17,12 +17,15 @@ class Tenant(Base):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "email", name="ux_users_tenant_email"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=True, index=True)
     first_name = Column(String)
     last_name = Column(String, nullable=True)
-    email = Column(String, unique=True, index=True)
+    email = Column(String, index=True)
     phone = Column(String, nullable=True)
     gender = Column(String, nullable=True)
     date_of_birth = Column(String, nullable=True)

@@ -96,6 +96,12 @@ docker-compose up --build
 ```
 This will start the Frontend (3000), Backend (8000), and Redis (6379) automatically.
 
+The backend container applies Alembic migrations on startup with:
+```bash
+alembic upgrade head
+```
+If you run the backend outside Docker, you must run that migration command manually before testing signup, login, or resume uploads.
+
 ### Production Safety Notes
 Before deploying, ensure these environment values are explicitly set:
 

@@ -7,7 +7,7 @@ import { getToken, clearAuthSession } from '@/lib/api';
 interface AuthContextType {
   isAuthenticated: boolean;
   user: AuthUser | { username: string; email: string } | null;
-  login: (email: string, password: string) => Promise<{ success: boolean }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signup: (email: string, password: string, firstName?: string, lastName?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   loading: boolean;
@@ -48,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('auth:logout', handleForcedLogout);
   }, []);
 
-  const login = async (email: string, password: string): Promise<{ success: boolean }> => {
+  const login = async (email: string, password: string): Promise<{ success: boolean; error?: string }> => {
     try {
       const response = await userLogin(email, password);
       if (response && response.token) {
@@ -58,10 +58,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(response.user);
         return { success: true };
       }
-      return { success: false };
-    } catch (error: any) {
+      return { success: false, error: 'Login failed' };
+    } catch (error) {
       console.error('Login error:', error);
-      return { success: false };
+      return { success: false, error: error instanceof Error ? error.message : 'Login failed' };
     }
   };
 

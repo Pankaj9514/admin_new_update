@@ -108,9 +108,10 @@ export default function LoginPage() {
           });
           router.push('/');
         } else {
+          const message = result.error || 'Invalid email or password.';
           toast({
             title: 'Login failed',
-            description: 'Invalid email or password.',
+            description: message,
             variant: 'destructive',
           });
         }

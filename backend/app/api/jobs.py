@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from io import StringIO
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 from typing import List
 
 from app.database import get_db
@@ -41,6 +42,7 @@ async def bulk_resume_upload(
 ):
     tenant_id = int(current_user.tenant_id)
     results = []
+    seen_emails_in_request: set[str] = set()
 
     upload_dir = os.path.join("static", "resumes")
     os.makedirs(upload_dir, exist_ok=True)
@@ -276,10 +278,6 @@ async def bulk_resume_upload(
             first_name, last_name = split_name(clean_name)
             city, state, country = split_location(address)
 
-            token = str(uuid.uuid4())
-            expires_at = datetime.utcnow() + timedelta(days=7)
-            db.add(models.MagicToken(token=token, email=email, tenant_id=tenant_id, expires_at=expires_at))
-
             existing = (
                 db.query(models.User)
                 .filter(
@@ -288,7 +286,30 @@ async def bulk_resume_upload(
                 )
                 .first()
             )
+            if email in seen_emails_in_request and not existing:
+                error_message = "Duplicate email detected in this upload batch."
+                results.append({
+                    "filename": row_filename,
+                    "candidate_name": clean_name or None,
+                    "email": email,
+                    "status": "duplicate",
+                    "error": error_message,
+                    "email_sent": False,
+                })
+                add_upload_log(
+                    filename=row_filename,
+                    status="duplicate",
+                    candidate_name=clean_name or None,
+                    email=email,
+                    error_message=error_message,
+                )
+                continue
+
+            token = str(uuid.uuid4())
+            expires_at = datetime.utcnow() + timedelta(days=7)
+
             if existing:
+                db.add(models.MagicToken(token=token, email=email, tenant_id=tenant_id, expires_at=expires_at))
                 existing.status = "invited"
                 existing.first_name = first_name or existing.first_name
                 existing.last_name = last_name or existing.last_name
@@ -327,6 +348,7 @@ async def bulk_resume_upload(
                     "email_sent": True,
                 })
                 add_upload_log(filename=row_filename, status="duplicate", candidate_name=display_name, email=email)
+                seen_emails_in_request.add(email)
                 continue
 
             resume_payload = None
@@ -357,19 +379,73 @@ async def bulk_resume_upload(
                 status="invited",
                 resume=resume_payload,
             )
-            db.add(user)
-            db.flush()
+            try:
+                with db.begin_nested():
+                    db.add(models.MagicToken(token=token, email=email, tenant_id=tenant_id, expires_at=expires_at))
+                    db.add(user)
+                    db.flush()
 
-            metadata = dict(user.metadata_fields or {})
-            invited_at = datetime.utcnow()
-            metadata["magic_token"] = token
-            metadata["invited"] = True
-            metadata["invited_at"] = invited_at.isoformat()
-            metadata["magic_link_expires_at"] = (invited_at + timedelta(days=7)).isoformat()
-            metadata.pop("magic_link_clicked_at", None)
-            metadata.pop("activated_at", None)
-            metadata.pop("magic_link_expired_at", None)
-            user.metadata_fields = metadata
+                    metadata = dict(user.metadata_fields or {})
+                    invited_at = datetime.utcnow()
+                    metadata["magic_token"] = token
+                    metadata["invited"] = True
+                    metadata["invited_at"] = invited_at.isoformat()
+                    metadata["magic_link_expires_at"] = (invited_at + timedelta(days=7)).isoformat()
+                    metadata.pop("magic_link_clicked_at", None)
+                    metadata.pop("activated_at", None)
+                    metadata.pop("magic_link_expired_at", None)
+                    user.metadata_fields = metadata
+            except IntegrityError:
+                conflicting_user = (
+                    db.query(models.User)
+                    .filter(func.lower(func.coalesce(models.User.email, "")) == email.lower())
+                    .first()
+                )
+                if conflicting_user:
+                    same_tenant = int(conflicting_user.tenant_id or 0) == tenant_id
+                    error_message = (
+                        "Email already exists in this instance."
+                        if same_tenant
+                        else "Email already exists in another instance and cannot be created again."
+                    )
+                    status = "duplicate" if same_tenant else "failed"
+                    results.append({
+                        "filename": row_filename,
+                        "candidate_name": clean_name or None,
+                        "email": email,
+                        "status": status,
+                        "error": error_message,
+                        "user_id": conflicting_user.id if same_tenant else None,
+                        "email_sent": False,
+                    })
+                    add_upload_log(
+                        filename=row_filename,
+                        status=status,
+                        candidate_name=clean_name or None,
+                        email=email,
+                        error_message=error_message,
+                    )
+                    seen_emails_in_request.add(email)
+                    continue
+
+                error_message = "Could not create candidate due to a database conflict."
+                results.append({
+                    "filename": row_filename,
+                    "candidate_name": clean_name or None,
+                    "email": email,
+                    "status": "failed",
+                    "error": error_message,
+                    "email_sent": False,
+                })
+                add_upload_log(
+                    filename=row_filename,
+                    status="failed",
+                    candidate_name=clean_name or None,
+                    email=email,
+                    error_message=error_message,
+                )
+                seen_emails_in_request.add(email)
+                continue
 
             display_name = f"{user.first_name} {user.last_name or ''}".strip()
             send_invite_email(email, user.first_name, token, user.id)
@@ -383,6 +459,7 @@ async def bulk_resume_upload(
                 "email_sent": True,
             })
             add_upload_log(filename=row_filename, status="success", candidate_name=display_name, email=email)
+            seen_emails_in_request.add(email)
 
     db.commit()
 

@@ -20,6 +20,10 @@ yarn-debug.log*
 yarn-error.log*
 *.log
 
+# Generated runtime uploads
+backend/static/resumes/
+backend/static/instance-logos/
+
 # OS files
 .DS_Store
 Thumbs.db
